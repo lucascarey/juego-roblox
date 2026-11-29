@@ -227,3 +227,11 @@ Errores que ya se resolvieron y no hay que reintroducir:
   modelo exportado (geometría y atlas reales, sin la luz de Roblox) en frente, perfil, arriba y 3/4.
 - En modo edición los Motor6D no aplican `Transform`: las pruebas de animación van en Play, con una copia
   sin el tag `Creature` movida desde el cliente.
+- **Bug**: los dos trípodes arrancaban el paso en el mismo cuadro (las 6 patas en el aire): al lanzar un
+  trípode hay que descontarlo de los apoyados antes de mirar el otro.
+- La pata en reposo tiene que quedar doblada (~65% de su largo hasta el pie): casi estirada no le queda
+  alcance y el pie se queda atrás. El paso dura menos cuanto más rápido va (`0.6 * umbral / velocidad`).
+- Jugador cangrejo: el "en el aire" sale del estado del Humanoid. El constructor tiene que apoyar sobre
+  las patas (`Leg1AL`); si no, apoyaba la pinza y las patas quedaban flotando.
+- `speedScale(edad, tamaño)`: con `sizeRange` los más grandes van más rápido (raíz del tamaño).
+- Grises de piedra con la luz de Roblox: casi neutros con un toque cálido (tirarlos a marrón los dejaba rosados).

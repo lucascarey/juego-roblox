@@ -175,7 +175,10 @@ function CreatureBuilder.build(def: SpeciesDef, at: CFrame, opts: BuildOptions?)
 			or name:match("^Claw") ~= nil
 			or name:match("^Paw") ~= nil
 	end
-	local hasLegs = model:FindFirstChild("LegBUL") ~= nil or model:FindFirstChild("LegFUL") ~= nil
+	-- Leg1AL: patas de cangrejo (Hermitaño). Sin esto apoyaba la pinza y las patas quedaban en el aire.
+	local hasLegs = model:FindFirstChild("LegBUL") ~= nil
+		or model:FindFirstChild("LegFUL") ~= nil
+		or model:FindFirstChild("Leg1AL") ~= nil
 	local lowest = math.huge
 	for _, d in model:GetDescendants() do
 		if d:IsA("BasePart") and d ~= root and (not hasLegs or isLeg(d.Name)) then

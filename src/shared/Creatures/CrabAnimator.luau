@@ -370,7 +370,7 @@ function CrabAnimator:update(dt: number)
 	if (root.Position - self.vis2.Position).Magnitude > math.max(self.span * 1.5, 20) then
 		self.vis1, self.vis2, self.prevCF = root.CFrame, root.CFrame, root.CFrame
 		for _, leg in self.legs do
-			leg.foot = nil
+			leg.foot, leg.homePrev, leg.t = nil, nil, 1
 		end
 	end
 	if root.Anchored then
@@ -404,7 +404,16 @@ function CrabAnimator:update(dt: number)
 	-- En el aire (salto o caída): lejos del suelo.
 	local nominal = cf.Y - self.groundOffset
 	local gy = groundY(cf.Position, self.span)
-	local air = gy ~= nil and nominal - gy > 0.6 * S and not root.Anchored
+	-- Jugador: el estado del Humanoid manda (la altura de la Root puede no coincidir con el reposo y lo
+	-- daba siempre por en el aire: las patas no caminaban).
+	local hum = model:FindFirstChildOfClass("Humanoid")
+	local air
+	if hum then
+		local st = hum:GetState()
+		air = st == Enum.HumanoidStateType.Jumping or st == Enum.HumanoidStateType.Freefall
+	else
+		air = gy ~= nil and nominal - gy > 0.6 * S and not root.Anchored
+	end
 	if self.air and not air then
 		self:_emit("Caida", Vector3.new(cf.X, gy or nominal, cf.Z))
 		self.bob.v -= 3 * S
@@ -414,19 +423,22 @@ function CrabAnimator:update(dt: number)
 	end
 	self.air = air
 
-	-- Paso: umbral y duración crecen con el tamaño (pasos largos y lentos en los grandes).
-	local thresh = 0.17 * self.span
-	local dur = math.clamp(0.3 * math.sqrt(S), 0.18, 0.55)
+	-- Paso: umbral y duración crecen con el tamaño (pasos largos y lentos en los grandes). Rápido o
+	-- girando, el paso se acorta en tiempo para que el pie no se quede atrás fuera del alcance.
+	local thresh = 0.12 * self.span
+	local baseDur = math.clamp(0.3 * math.sqrt(S), 0.16, 0.55)
 	local lift = 0.09 * self.span
 
 	-- Lugar de reposo de cada pie ahora y su velocidad (incluye el giro en el lugar).
 	local planted = { 0, 0 }
 	local groupDue = { false, false }
+	local maxHV = 0
 	for _, leg in self.legs do
 		local home = cf:PointToWorldSpace(leg.home)
 		leg.homeVel = if leg.homePrev then (home - leg.homePrev) / dt else Vector3.zero
 		leg.homePrev = home
 		leg.homeW = home
+		maxHV = math.max(maxHV, (leg.homeVel * Vector3.new(1, 0, 1)).Magnitude)
 		if not leg.foot then
 			local y = groundY(home, self.span) or home.Y
 			leg.foot = Vector3.new(home.X, y, home.Z)
@@ -438,10 +450,21 @@ function CrabAnimator:update(dt: number)
 			if off.Magnitude > thresh then
 				groupDue[leg.group] = true
 			end
-			if off.Magnitude > thresh * 1.8 then
-				leg.urgent = true
-			end
+			-- Muy atrás (frenada brusca, giro fuerte): da el paso sola aunque el otro trípode no terminó.
+			leg.urgent = off.Magnitude > thresh * 2
 		end
+	end
+	-- Los dos trípodes tienen que alcanzar a dar su paso mientras el pie recorre ~1.8 umbrales.
+	local dur = math.clamp(0.6 * thresh / math.max(maxHV, 0.1), 0.1, baseDur)
+	local function startStep(leg)
+		local hv = leg.homeVel * Vector3.new(1, 0, 1)
+		local hvm = hv.Magnitude
+		-- Adelantado: cae delante de su lugar para pasar de largo hasta el umbral.
+		local lead = if hvm > 0.05 then hv / hvm * math.min(thresh * 0.8, hvm * dur) else Vector3.zero
+		local to = leg.homeW + hv * dur + lead
+		to = Vector3.new(to.X, groundY(to, self.span) or to.Y, to.Z)
+		leg.from, leg.to, leg.t, leg.dur = leg.foot, to, 0, dur
+		leg.urgent = false
 	end
 	local busy = bury > 0.02 or act.name == "Comer"
 	if not air and not busy then
@@ -452,25 +475,22 @@ function CrabAnimator:update(dt: number)
 				for _, leg in self.legs do
 					local off = ((leg.foot - leg.homeW) * Vector3.new(1, 0, 1)).Magnitude
 					if leg.group == g and leg.t >= 1 and (off > thresh * 0.25 or leg.urgent) then
-						-- Adelantado: llega delante de su lugar para pasar de largo hasta el umbral.
-						local hv = leg.homeVel * Vector3.new(1, 0, 1)
-						local hvm = hv.Magnitude
-						local lead = if hvm > 0.05
-							then hv / hvm * math.min(thresh * 0.85, hvm * dur * 2)
-							else Vector3.zero
-						local to = leg.homeW + hv * dur + lead
-						to = Vector3.new(to.X, groundY(to, self.span) or to.Y, to.Z)
-						leg.from, leg.to, leg.t = leg.foot, to, 0
-						leg.urgent = false
+						startStep(leg)
+						planted[g] -= 1 -- si no, el otro trípode también arrancaba en el mismo cuadro
 					end
 				end
+			end
+		end
+		for _, leg in self.legs do
+			if leg.urgent and leg.t >= 1 then
+				startStep(leg)
 			end
 		end
 	end
 	-- Avanzar los pasos.
 	for _, leg in self.legs do
 		if leg.t < 1 then
-			leg.t = math.min(1, leg.t + dt / dur)
+			leg.t = math.min(1, leg.t + dt / (leg.dur or dur))
 			local e = smooth(leg.t)
 			local p = leg.from:Lerp(leg.to, e)
 			leg.foot = p + UP * (math.sin(math.pi * leg.t) * lift)

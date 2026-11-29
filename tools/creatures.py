@@ -493,13 +493,14 @@ def huevo_grieta():
 
 
 HERMITANO_RAMPS = {
-    # Con la luz de Roblox el verde sube ~1.65x y el azul ~2x (medido contra la planilla): rampas
-    # oscuras y tirando a oliva para que se vean como el musgo de la referencia.
-    "body": [(28, 36, 14), (36, 46, 18), (46, 56, 24), (56, 68, 30), (68, 80, 36)],
-    "moss": [(40, 48, 20), (50, 58, 24), (60, 68, 30), (72, 82, 36), (86, 96, 44)],
-    "belly": [(18, 24, 10), (24, 30, 12), (30, 38, 16), (38, 46, 20), (46, 56, 24)],
-    "dark": [(10, 14, 6), (14, 20, 8), (20, 26, 12), (26, 34, 16), (34, 42, 20)],
-    "stone": [(36, 35, 28), (44, 43, 34), (54, 52, 42), (64, 62, 50), (76, 74, 60)],
+    # Piedra (pedido de Lucas, 2026-11-28): caparazón de roca gris irregular; patas y piel de piedra con
+    # musgo. Grises casi neutros (tirarlos a marrón los dejaba rosados con la luz de Roblox) y musgo
+    # oscuro: con la luz el verde se aclara mucho.
+    "stone": [(54, 50, 44), (66, 62, 55), (80, 75, 67), (94, 89, 81), (108, 103, 94)],
+    "crack": [(31, 28, 24), (37, 34, 30), (43, 40, 35), (51, 48, 43), (59, 56, 50)],
+    "belly": [(43, 40, 35), (51, 48, 43), (61, 58, 52), (71, 67, 61), (81, 77, 70)],
+    "moss": [(34, 44, 18), (42, 54, 22), (52, 64, 28), (62, 76, 34), (74, 88, 40)],
+    "dark": [(22, 21, 20), (28, 27, 26), (34, 33, 31), (42, 41, 39), (50, 49, 47)],
 }
 
 
@@ -567,39 +568,47 @@ def hermitano():
     P = []
     # Cuerpo bajo el caparazón (Rear, de 1.6 a 3.6 del piso) y frente con la boca (Chest).
     BODY_Y, BODY_H = 2.6, 2.0
-    P.append(part("Rear", "Root", (5.0, BODY_H, 5.25), (0, BODY_Y, 0.35), ramp="belly", skin=dict(moss=0.15)))
-    P.append(part("Chest", "Rear", (3.75, 1.75, 1.25), (0, -0.1, -2.6), pivot=(0, 0, 0.625), ramp="belly", skin=dict(moss=0.1)))
+    skinM = dict(moss=0.5, cracks=0.2, belly=0.3)  # piel: piedra con musgo
+    P.append(part("Rear", "Root", (5.0, BODY_H, 5.25), (0, BODY_Y, 0.35), ramp="stone", skin=skinM))
+    P.append(part("Chest", "Rear", (3.75, 1.75, 1.25), (0, -0.1, -2.6), pivot=(0, 0, 0.625), ramp="stone", skin=skinM))
     # Boca (frente de la planilla: cuatro barras): las dos del centro fijas y las dos de afuera son los
     # flagelos, de tres tramos, que se mueven siempre.
     mirrored(part("Mouth", "Chest", (0.5, 1.0, 0.35), (0.35, -0.6, -0.55), pivot=(0, 0.5, 0), rot=(8, 0, 0), ramp="dark", pattern="solid"), P)
-    mirrored(part("Flag1", "Chest", (0.45, 0.6, 0.4), (1.0, -0.6, -0.55), pivot=(0, 0.3, 0), rot=(10, 0, 4), ramp="body", pattern="solid"), P)
-    mirrored(part("Flag2", "Flag1*", (0.4, 0.5, 0.35), (0, -0.3, 0), pivot=(0, 0.25, 0), rot=(6, 0, 0), ramp="body", pattern="solid"), P)
+    mirrored(part("Flag1", "Chest", (0.45, 0.6, 0.4), (1.0, -0.6, -0.55), pivot=(0, 0.3, 0), rot=(10, 0, 4), ramp="moss", pattern="solid"), P)
+    mirrored(part("Flag2", "Flag1*", (0.4, 0.5, 0.35), (0, -0.3, 0), pivot=(0, 0.25, 0), rot=(6, 0, 0), ramp="moss", pattern="solid"), P)
     mirrored(part("Flag3", "Flag2*", (0.3, 0.45, 0.3), (0, -0.25, 0), pivot=(0, 0.225, 0), rot=(6, 0, 0), ramp="dark", pattern="solid"), P)
 
-    # Caparazón: falda de laterales verticales (de 3.0 a 5.6 del piso) y domo bajo de techo ancho
-    # (hasta ~7.6), en capas en cruz para que de arriba se vea redondo.
+    # Caparazón de piedra (pedido de Lucas, 2026-11-28): falda de laterales verticales y domo, en capas de
+    # cuatro cajas en cruz; cada caja corrida y de ancho distinto al azar para que el contorno sea
+    # irregular como una roca, con grietas. Inclinado 6° (adelante más alto), como el perfil.
     W, SKIRT_BOT, SKIRT_TOP, DOME = 9.5, 3.1, 4.5, 2.9
-    side = dict(belly=0.4, moss=0.6, mossTop=True)
-    cap = dict(moss=0.85, mossTop=True)
+    rock = dict(cracks=0.45, moss=0.08)
     sk_h = SKIRT_TOP - SKIRT_BOT
-    layers = [(W, sk_h, (SKIRT_BOT + sk_h / 2) - BODY_Y - (BODY_H / 2 + sk_h / 2), side)]
+    layers = [(W, sk_h, (SKIRT_BOT + sk_h / 2) - BODY_Y - (BODY_H / 2 + sk_h / 2))]
     for t in (0.25, 0.75, 1.25, 1.75, 2.25, 2.65):
         w = round(W * max(0.0, 1 - (t / DOME) ** 2) ** 0.5 * 4) / 4
-        layers.append((w, 0.5, 0, cap))
+        layers.append((w, 0.5, 0))
+    rr = random.Random(77)
+
+    def q(v):
+        return round(v * 4) / 4
+
     prev, prev_top = "Rear", BODY_H / 2
-    for i, (w, h, dy, skin) in enumerate(layers, 1):
+    for i, (w, h, dy) in enumerate(layers, 1):
         name = f"Shell{i}"
-        ramp = "body" if i == 1 else "moss"
-        # Cuatro cajas en cruz por capa: de arriba se ve redondo (con dos se veía cuadrado).
-        # La falda va inclinada 6°: adelante más alto y atrás más bajo, como el perfil de la planilla.
-        P.append(part(name, prev, (round(w * 0.9 * 4) / 4, h, round(w * 0.72 * 4) / 4), (0, prev_top + h / 2 + dy, 0),
-                      rot=(6, 0, 0) if i == 1 else None, ramp=ramp, skin=skin))
-        P.append(part(f"ShellX{i}", name, (round(w * 0.72 * 4) / 4, h, round(w * 0.9 * 4) / 4), (0, 0, 0), ramp=ramp, skin=skin))
-        P.append(part(f"ShellY{i}", name, (w, h, round(w * 0.42 * 4) / 4), (0, 0, 0), ramp=ramp, skin=skin))
-        P.append(part(f"ShellZ{i}", name, (round(w * 0.42 * 4) / 4, h, w), (0, 0, 0), ramp=ramp, skin=skin))
+        boxes = ((0.9, 0.72), (0.72, 0.9), (1.0, 0.42), (0.42, 1.0))
+        for k, (fx, fz) in enumerate(boxes):
+            jx, jz = rr.choice((-0.5, -0.25, 0, 0.25, 0.5)), rr.choice((-0.5, -0.25, 0, 0.25, 0.5))
+            sw = rr.choice((-0.5, -0.25, 0, 0.25))
+            size = (max(1, q(w * fx) + sw), h, max(1, q(w * fz) + sw))
+            if k == 0:
+                P.append(part(name, prev, size, (0, prev_top + h / 2 + dy, 0), rot=(6, 0, 0) if i == 1 else None,
+                              ramp="stone", skin=rock))
+            else:
+                P.append(part("Shell" + "XYZ"[k - 1] + str(i), name, size, (jx, 0, jz), ramp="stone", skin=rock))
         prev, prev_top = name, h / 2
     # Lóbulo de atrás que baja (el abdomen del ermitaño, como en el perfil).
-    P.append(part("ShellBack", "Shell1", (6.5, 1.75, 2.75), (0, -sk_h / 2 - 0.4, 2.6), ramp="body", skin=dict(belly=0.5, moss=0.45, mossTop=True)))
+    P.append(part("ShellBack", "Shell1", (6.5, 1.75, 2.75), (0, -sk_h / 2 - 0.4, 2.6), ramp="stone", skin=rock))
 
     # Lo que va arriba del domo se ubica por (x, z) sobre la capa más alta que lo cubre.
     def on_dome(x, z, lift):
@@ -610,15 +619,20 @@ def hermitano():
                 return f"Shell{i}", (x, h / 2 + lift, z)
         return "Shell1", (x, layers[0][1] / 2 + lift, z)
 
-    # Piedras (gris oscuro) encastradas en el domo, giradas a mano para que no queden alineadas.
-    stones = ((-1.6, -1.2, 1.0, 25), (1.3, -1.0, 1.3, -15), (2.6, 0.9, 0.9, 40), (-0.6, 1.5, 1.1, 10), (-3.2, 1.4, 1.0, -30),
-              (0.5, 0.2, 0.8, 50), (3.2, -1.8, 0.85, 20), (-2.3, 2.6, 0.75, -40), (-3.4, -1.4, 0.7, 15), (1.8, 2.9, 0.8, 5),
-              (-1.0, -3.2, 0.7, 30))
-    for i, (x, z, s, yaw) in enumerate(stones, 1):
-        par, pos = on_dome(x, z, s * 0.15)
-        P.append(part(f"Stone{i}", par, (s, s * 0.7, s), pos, rot=(8, yaw, -6), ramp="stone"))
+    # Bultos de roca que rompen el contorno: alrededor de la falda y algunos sobre el domo.
+    lumps = []
+    for k in range(10):
+        ang = k / 10 * 2 * math.pi + rr.uniform(-0.2, 0.2)
+        lumps.append(("Shell1", (math.sin(ang) * W * 0.47, rr.uniform(-0.3, 0.4), math.cos(ang) * W * 0.47 - 0.35),
+                      rr.choice((1.25, 1.5, 1.75)), rr.uniform(-40, 40)))
+    for x, z, sz in ((-1.6, -1.2, 1.25), (1.4, -0.8, 1.5), (2.4, 1.2, 1.25), (-0.8, 1.6, 1.5), (-2.8, 0.6, 1.25), (0.6, 0.0, 1.0)):
+        par, pos = on_dome(x, z, sz * 0.15)
+        lumps.append((par, pos, sz, rr.uniform(-40, 40)))
+    for i, (par, pos, sz, yaw) in enumerate(lumps, 1):
+        P.append(part(f"Stone{i}", par, (sz, q(sz * 0.75), sz), pos, rot=(rr.uniform(-8, 8), yaw, rr.uniform(-8, 8)),
+                      ramp="stone", skin=dict(cracks=0.5)))
     # Florcitas blancas con centro amarillo, apoyadas sobre el musgo.
-    flowers = ((-1.8, 0.2), (2.0, -0.6), (-0.6, -0.5), (3.1, 2.2), (0.4, 2.6), (0.6, -1.8), (-3.0, 0.9))
+    flowers = ((-1.8, 0.2), (2.0, -0.6), (3.1, 2.2), (0.6, -1.8))
     for i, (x, z) in enumerate(flowers, 1):
         par, pos = on_dome(x, z, 0.03)
         # Cruz de pétalos blancos (como en la planilla) con el centro amarillo.
@@ -644,8 +658,10 @@ def hermitano():
     # falange 1 hacia afuera y un poco arriba hasta la rodilla (justo afuera del caparazón), falange 2
     # baja casi vertical, falange 3 en punta.
     hip_y = -0.2  # en el espacio del cuerpo (2.4 del piso)
-    knee = (5.6, 3.2)  # (distancia al centro, alto): justo debajo del borde de la falda
-    ankle = (6.6, 1.1)
+    # Rodilla alta y pie más adentro: en reposo la pata queda doblada (65% de su largo), así le sobra
+    # alcance para caminar y girar (casi estirada, el pie no llegaba y las patas se veían raras).
+    knee = (5.4, 3.7)  # (distancia al centro, alto): asoma por fuera de la falda
+    ankle = (6.0, 1.0)
     hip_r = 2.3
     for n, (z, yaw) in enumerate(((-1.6, 28), (0.1, 0), (1.7, -28)), 1):
         a = math.radians(yaw)
@@ -657,23 +673,22 @@ def hermitano():
         f_len = math.hypot(knee[0] - hip_r, knee[1] - hy)
         t_len = math.hypot(ankle[0] - knee[0], ankle[1] - knee[1])
         limb(P, "Rear", (hip_r, hip_y, z), (
-            (f"Leg{n}A", (1.6, round(f_len * 4) / 4, 1.6), out(knee[0] - hip_r, knee[1] - hy), dict(skin=dict(moss=0.6, mossTop=True))),
-            (f"Leg{n}B", (1.5, round(t_len * 4) / 4, 1.5), out(ankle[0] - knee[0], ankle[1] - knee[1]), dict(skin=dict(moss=0.35, belly=0.35))),
-            (f"Leg{n}C", (1.0, 1.25, 1.0), out(0.1, -1.1), dict(ramp="dark", skin=dict(belly=0.4))),
+            (f"Leg{n}A", (1.6, round(f_len * 4) / 4, 1.6), out(knee[0] - hip_r, knee[1] - hy), dict(ramp="stone", skin=dict(moss=0.6, mossTop=True, cracks=0.15))),
+            (f"Leg{n}B", (1.5, round(t_len * 4) / 4, 1.5), out(ankle[0] - knee[0], ankle[1] - knee[1]), dict(ramp="stone", skin=skinM)),
+            (f"Leg{n}C", (1.0, 1.25, 1.0), out(0.1, -1.1), dict(ramp="stone", skin=dict(belly=0.5, cracks=0.2, moss=0.2))),
         ))
-    # Pinzas: brazo (con piedras arriba) hacia adelante, afuera y arriba, muñeca que baja y mano grande
-    # inclinada hacia adentro que llega al piso; el dedo móvil va del lado de adentro de la mano.
+    # Pinzas (más cortas, pedido de Lucas): brazo hacia adelante, afuera y arriba, muñeca que baja y una
+    # mano corta; la última falange está partida al medio a lo largo: la mitad de afuera (ClawJaw) fija y
+    # la de adentro (ClawFinger) se abre y se cierra.
     limb(P, "Chest", (1.6, 0.1, -0.2), (
-        ("ClawA", (1.6, 2.5, 1.6), (0.8, 0.9, -2.0), dict(skin=dict(moss=0.6, mossTop=True))),
-        ("ClawB", (1.5, 1.5, 1.5), (0.4, -0.8, -0.9), dict(skin=dict(moss=0.45))),
-        ("ClawHand", (2.0, 3.0, 1.6), (-0.7, -2.6, 0.2), dict(skin=dict(moss=0.35, belly=0.3))),
+        ("ClawA", (1.5, 1.9, 1.5), (0.8, 0.9, -1.9), dict(ramp="stone", skin=dict(moss=0.6, mossTop=True, cracks=0.15))),
+        ("ClawB", (1.35, 1.0, 1.35), (0.3, -0.8, -0.7), dict(ramp="stone", skin=skinM)),
+        ("ClawHand", (1.75, 1.4, 1.4), (-0.3, -1.6, -0.5), dict(ramp="stone", skin=skinM)),
     ))
-    mirrored(part("ClawFinger", "ClawHand*", (0.7, 1.6, 1.0), (-1.0, -0.6, -0.1), pivot=(0, 0.8, 0), rot=(0, 0, -10),
-                  ramp="dark", skin=dict(belly=0.3)), P)
-    for k, (pos, s) in enumerate((((0.15, 0.4, 0.85), 0.9), ((0.25, 0.8, -0.35), 0.75), ((0.0, 0.0, -1.05), 0.65)), 1):
-        mirrored(part(f"ClawStone{k}", "ClawA*", (s, s * 0.7, s), pos, rot=(10, 20 * k, 0), ramp="stone"), P)
-    # Piedras sobre el nacimiento de las patas delanteras (frente de la planilla).
-    mirrored(part("LegStone1", "Leg1A*", (0.85, 0.6, 0.85), (0.85, 0.4, 0), rot=(0, 15, 0), ramp="stone"), P)
+    for nm, x in (("ClawJaw", 0.45), ("ClawFinger", -0.45)):
+        mirrored(part(nm, "ClawHand*", (0.8, 1.3, 1.2), (x, -0.7, 0), pivot=(0, 0.65, 0), ramp="stone",
+                      skin=dict(belly=0.4, cracks=0.2)), P)
+        mirrored(part(f"{nm}Tip", f"{nm}*", (0.6, 0.45, 0.9), (0, -0.65, 0), pivot=(0, 0.2, 0), ramp="dark", pattern="solid"), P)
     return {
         "name": "Hermitano",
         "seed": 31,

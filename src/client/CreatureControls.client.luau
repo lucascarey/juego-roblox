@@ -339,7 +339,10 @@ RunService.RenderStepped:Connect(function(dt)
 	hum.WalkSpeed = if locked
 		then 0
 		else (if sprinting then stats.sprint elseif s.crouch then stats.crouch or stats.walk else stats.walk)
-			* SpeciesStats.speedScale(s.model:GetAttribute("Age") :: number? or 1)
+			* SpeciesStats.speedScale(
+				s.model:GetAttribute("Age") :: number? or 1,
+				s.model:GetAttribute("Size") :: number?
+			)
 	-- Despegue del salto: arriba y hacia adelante (empuje de las traseras).
 	if s.jumpAt and os.clock() >= s.jumpAt then
 		s.jumpAt = nil

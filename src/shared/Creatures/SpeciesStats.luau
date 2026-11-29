@@ -111,8 +111,10 @@ end
 
 -- Velocidad por edad: la cría al 55% de la adulta (pedido de Lucas). Aparte de ageScale para no
 -- cambiar vida ni daño de las crías.
-local function speedScale(age: number): number
-	return 0.55 + 0.45 * age
+-- size: tamaño individual (atributo Size). Los más grandes van algo más rápido (raíz cuadrada): con la
+-- velocidad igual para todos, los chicos movían las patas frenéticamente y no llegaban.
+local function speedScale(age: number, size: number?): number
+	return (0.55 + 0.45 * age) * math.sqrt(size or 1)
 end
 
 -- Tamaño individual: al azar dentro del rango de la especie (1 si no tiene).
