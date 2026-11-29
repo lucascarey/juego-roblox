@@ -201,6 +201,16 @@ def build_atlas(species):
         grid = paint_face(rng, w, h, face, len(ramp), p.get("pattern", "mottled"))
         skin = p.get("skin")
         mats = material_map(rng, w, h, face, skin) if skin else None
+        if skin and skin.get("bevel") and w >= 3 and h >= 3:
+            # Bloque de piedra tallado: borde de arriba e izquierdo con luz, de abajo y derecho en sombra
+            # (sin usar el rng: no cambia el resto del atlas).
+            top = len(ramp) - 1
+            for x in range(w):
+                grid[0][x] = min(top, grid[0][x] + 1)
+                grid[h - 1][x] = max(0, grid[h - 1][x] - 1)
+            for y in range(h):
+                grid[y][0] = min(top, grid[y][0] + 1)
+                grid[y][w - 1] = max(0, grid[y][w - 1] - 1)
         ramps = [
             ramp,
             species["ramps"].get("belly", ramp),
@@ -232,9 +242,40 @@ def apply_scale(species):
             p["pivot"] = [v * s for v in p["pivot"]]
 
 
+def apply_blockbench(species):
+    """Retoques hechos en Blockbench (tools/blockbench.py import): geometría por nombre de pieza.
+    Ojo: mientras exista el override, cambiar la geometría acá no tiene efecto en esas piezas."""
+    ov = ROOT / "assets" / "blockbench" / f"{species['name']}.override.json"
+    if not ov.exists():
+        return
+    over = json.loads(ov.read_text(encoding="utf-8"))
+    for p in species["parts"]:
+        o = over.get(p["name"])
+        if o:
+            p.update(size=o["size"], joint=o["joint"], rot=o["rot"], pivot=o["pivot"], tilt=None)
+    print("  override de Blockbench:", ov.name)
+
+
+def apply_painted(species, atlas_path):
+    """Textura pintada en Blockbench: reemplaza a la generada si el atlas tiene el mismo tamaño
+    (si cambió el tamaño de alguna pieza, el empaquetado cambia y la pintura ya no coincide)."""
+    painted = ROOT / "assets" / "blockbench" / f"{species['name']}_pintado.png"
+    if not painted.exists():
+        return
+    gen = Image.open(atlas_path)
+    img = Image.open(painted).convert("RGB")
+    if (img.width * UPSCALE, img.height * UPSCALE) != gen.size:
+        print("  AVISO: la textura pintada no coincide con el atlas nuevo; se usa la generada")
+        return
+    img.resize(gen.size, Image.NEAREST).save(atlas_path)
+    print("  textura pintada en Blockbench:", painted.name)
+
+
 def export(species):
     apply_scale(species)
+    apply_blockbench(species)
     atlas_path, atlas_studs = build_atlas(species)
+    apply_painted(species, atlas_path)
     data = {
         "name": species["name"],
         "atlasStuds": list(atlas_studs),
@@ -582,7 +623,7 @@ def hermitano():
     # cuatro cajas en cruz; cada caja corrida y de ancho distinto al azar para que el contorno sea
     # irregular como una roca, con grietas. Inclinado 6° (adelante más alto), como el perfil.
     W, SKIRT_BOT, SKIRT_TOP, DOME = 9.5, 3.1, 4.5, 2.9
-    rock = dict(cracks=0.45, moss=0.08)
+    rock = dict(cracks=0.45, moss=0.08, bevel=True)
     sk_h = SKIRT_TOP - SKIRT_BOT
     layers = [(W, sk_h, (SKIRT_BOT + sk_h / 2) - BODY_Y - (BODY_H / 2 + sk_h / 2))]
     for t in (0.25, 0.75, 1.25, 1.75, 2.25, 2.65):
@@ -630,7 +671,7 @@ def hermitano():
         lumps.append((par, pos, sz, rr.uniform(-40, 40)))
     for i, (par, pos, sz, yaw) in enumerate(lumps, 1):
         P.append(part(f"Stone{i}", par, (sz, q(sz * 0.75), sz), pos, rot=(rr.uniform(-8, 8), yaw, rr.uniform(-8, 8)),
-                      ramp="stone", skin=dict(cracks=0.5)))
+                      ramp="stone", skin=dict(cracks=0.5, bevel=True)))
     # Florcitas blancas con centro amarillo, apoyadas sobre el musgo.
     flowers = ((-1.8, 0.2), (2.0, -0.6), (3.1, 2.2), (0.6, -1.8))
     for i, (x, z) in enumerate(flowers, 1):

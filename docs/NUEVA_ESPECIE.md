@@ -246,3 +246,15 @@ Errores que ya se resolvieron y no hay que reintroducir:
   `task.wait()` la pieza está desfasada un cuadro de la Root y da aceleraciones falsas enormes.
 - Enterrarse: patas adentro en 0.6 s, se hunde con resorte 0.55 Hz y al final se acomoda meciéndose ~2 s.
   Mientras se entierra solo salta tierra (sin pasto ni polvo claro: se veían manchones blancos).
+
+## 15. Blockbench (instalado, 5.2.2)
+- `uv run --with pillow --with numpy tools/blockbench.py export <Especie>` arma
+  `assets/blockbench/<Especie>.bbmodel` (1 stud = 4 px, cada pieza un grupo con el origen en su
+  articulación y el cubo con el giro horneado, textura = el atlas). Se abre y se edita en Blockbench.
+- `... import <Especie>` lee lo editado y deja `<Especie>.override.json` (geometría por pieza) y
+  `<Especie>_pintado.png`. `tools/creatures.py` los aplica encima de la definición al exportar. Mientras
+  exista el override, cambiar esa geometría en Python no tiene efecto: borrarlo o seguir en Blockbench.
+- La textura pintada solo se usa si el atlas no cambió de tamaño (si cambian medidas, se reempaqueta).
+- Ida y vuelta sin editar: error máximo 0.00006 studs. No renombrar ni re-emparentar grupos (la
+  animación busca las piezas por nombre).
+- `skin.bevel`: borde de luz arriba/izquierda y sombra abajo/derecha en cada cara (bloque tallado).
