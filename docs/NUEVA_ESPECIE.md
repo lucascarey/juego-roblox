@@ -235,3 +235,7 @@ Errores que ya se resolvieron y no hay que reintroducir:
   las patas (`Leg1AL`); si no, apoyaba la pinza y las patas quedaban flotando.
 - `speedScale(edad, tamaño)`: con `sizeRange` los más grandes van más rápido (raíz del tamaño).
 - Grises de piedra con la luz de Roblox: casi neutros con un toque cálido (tirarlos a marrón los dejaba rosados).
+- Nube al enterrarse/desenterrarse (`NubeTierra` en `CreatureFX`): anillo de emisores justo en el borde
+  del caparazón (en el centro el caparazón la tapa), puffs grandes (0.75 del radio) que suben con
+  velocidad 1.5–3.5 y Drag 2: queda baja (~2 studs) pero espesa. Con aceleración hacia abajo quedaba una
+  línea fina en el piso. La tierra se oscurece un 30% (con la luz se ve anaranjada).

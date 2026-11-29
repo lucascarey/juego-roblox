@@ -262,6 +262,7 @@ function CrabAnimator.new(model: Model)
 	self.sink = newSpring()
 	self.bury = 0 -- 0 de pie, 1 enterrado (sigue al atributo)
 	self.unburyT = nil
+	self.wasBuried = false
 	self.bob = newSpring()
 	self.act = { name = nil, id = nil, t = 0 }
 	self.lunge = newSpring()
@@ -305,6 +306,17 @@ function CrabAnimator:_burrow(dt: number)
 	end)
 	for _, l in legs do
 		table.insert(limbs, l)
+	end
+	-- Nube de tierra al empezar a enterrarse o a desenterrarse (tapa el cuerpo atravesando el piso).
+	if buried ~= self.wasBuried then
+		self.wasBuried = buried
+		if buried or self.bury > 0.01 then
+			local shell = self.m.Shell1 and self.m.Shell1.Part1
+			self:_emit("NubeTierra", self.vis2.Position, {
+				radius = if shell then shell.Size.X * 0.5 else self.span * 0.33,
+				duration = if buried then 1.6 else 3.8,
+			})
+		end
 	end
 	if buried then
 		self.unburyT = nil

@@ -161,6 +161,71 @@ local function chunks(pos: Vector3, color: Color3, s: number, count: number, dir
 	})
 end
 
+-- Nube de tierra baja y espesa alrededor de una criatura que se entierra o se desentierra: tapa el
+-- borde donde el cuerpo atraviesa el piso. Un anillo de emisores justo afuera del caparazón (en el
+-- centro el caparazón la taparía), con tierra oscura espesa y polvo, prendidos lo que dura la animación.
+local function groundCloud(pos: Vector3, radius: number, duration: number, dirt: Color3, dustColor: Color3)
+	local holder = Instance.new("Part")
+	holder.Name = "NubeTierra"
+	holder.Anchored = true
+	holder.CanCollide = false
+	holder.CanQuery = false
+	holder.CanTouch = false
+	holder.Transparency = 1
+	holder.Size = Vector3.one
+	holder.CFrame = CFrame.new(pos)
+	holder.Parent = workspace.Terrain
+	-- Tierra oscura (con la luz se ve anaranjada si no) y polvo mezclado con tierra.
+	local earth = dirt:Lerp(Color3.new(0, 0, 0), 0.3)
+	local dustMix = dustColor:Lerp(earth, 0.5)
+	local emitters = {}
+	local function emitter(parent: Attachment, color: Color3, size: number, rate: number, alpha: number)
+		local e = Instance.new("ParticleEmitter")
+		e.Texture = TEX_POLVO
+		e.Color = ColorSequence.new(color)
+		e.LightEmission = 0
+		e.LightInfluence = 1
+		e.EmissionDirection = Enum.NormalId.Top
+		e.SpreadAngle = Vector2.new(70, 70)
+		e.Speed = NumberRange.new(1.5, 3.5)
+		e.Drag = 2 -- sube un par de studs y se frena: baja pero espesa
+		e.Acceleration = Vector3.zero
+		e.Lifetime = NumberRange.new(1.3, 2.2)
+		e.Rate = rate
+		e.Rotation = NumberRange.new(0, 360)
+		e.RotSpeed = NumberRange.new(-25, 25)
+		e.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, size * 0.5),
+			NumberSequenceKeypoint.new(0.4, size),
+			NumberSequenceKeypoint.new(1, size * 1.3),
+		})
+		e.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(0.1, alpha),
+			NumberSequenceKeypoint.new(0.6, alpha + 0.15),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		e.Parent = parent
+		table.insert(emitters, e)
+		return e
+	end
+	local n = 10
+	for i = 1, n do
+		local a = i / n * 2 * math.pi
+		local att = Instance.new("Attachment")
+		att.Position = Vector3.new(math.cos(a) * radius, 0.4, math.sin(a) * radius)
+		att.Parent = holder
+		emitter(att, earth, radius * 0.75, 8 + radius, 0):Emit(3) -- de entrada ya tapa
+		emitter(att, dustMix, radius * 1.0, 3 + radius * 0.4, 0.25)
+	end
+	task.delay(duration, function()
+		for _, e in emitters do
+			e.Enabled = false
+		end
+	end)
+	Debris:AddItem(holder, duration + 2.5)
+end
+
 export type Event = {
 	pos: Vector3,
 	size: number, -- largo de pata de la criatura (adulta ~3.4): escala volumen, tono y partículas
@@ -197,6 +262,17 @@ function CreatureFX.play(name: string, ev: Event)
 		chunks(ground, dirt, s, 10, back.Unit, 30)
 		chunks(ground, grass, s, 2, back.Unit, 30)
 		dust(ground, dustColor, s * 0.7, 2)
+	elseif name == "NubeTierra" then
+		-- Enterrarse / desenterrarse: nube espesa a ras del piso y terrones que saltan del borde.
+		local r = (ev :: any).radius or ev.size
+		local dur = (ev :: any).duration or 1.2
+		sound("excavar", ground, 0.6 * s, pitch * 0.85)
+		groundCloud(ground, r, dur, dirt, dustColor)
+		for i = 1, 6 do
+			local a = i / 6 * 2 * math.pi + rng:NextNumber(-0.3, 0.3)
+			local edge = ground + Vector3.new(math.cos(a), 0, math.sin(a)) * r
+			chunks(edge, dirt, s, 3, (Vector3.new(math.cos(a), 1.4, math.sin(a))).Unit, 35)
+		end
 	elseif name == "Latigazo" or name == "Embestida" then
 		sound("latigo", ev.pos, 0.45 * s, if name == "Latigazo" then pitch * 0.75 else pitch)
 	elseif name == "ColaGolpe" then
