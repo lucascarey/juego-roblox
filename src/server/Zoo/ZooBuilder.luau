@@ -213,11 +213,19 @@ local function creatures(parent: Instance, pen: Pen)
 	end
 end
 
--- Carteles junto al cerco sur (del lado del spawn): cada uno convierte al jugador en una etapa y lo
--- deja adentro del corral. Los maneja server/Creatures/PlayAsCreature.
-local function stagePads(parent: Instance, pen: Pen)
+-- Spawn entre el primer y el último corral, del lado sur.
+local function spawnPos(): Vector3
+	local first, last = PENS[1].center, PENS[#PENS].center
+	return V((first.X + last.X) / 2, 0.5, first.Z - PEN_SIZE.Z / 2 - 16)
+end
+
+-- Carteles agrupados junto al spawn (una fila por especie, una columna por etapa): cada uno convierte
+-- al jugador en una etapa y lo deja adentro de su corral. Los maneja server/Creatures/PlayAsCreature.
+local function stagePads(parent: Instance, pen: Pen, row: number)
 	local c = pen.center
 	local fenceZ = c.Z - PEN_SIZE.Z / 2
+	local sp = spawnPos()
+	local padZ = sp.Z - 10 - (row - 1) * 8
 	local stages = {
 		{ "Cría", 0, pen.padColors[1] },
 		{ "Joven", 0.5, pen.padColors[2] },
@@ -230,7 +238,7 @@ local function stagePads(parent: Instance, pen: Pen)
 			parent,
 			"Etapa" .. pen.species .. name,
 			V(5, 1, 5),
-			CFrame.new(x, 0.5, fenceZ - 7),
+			CFrame.new(sp.X + (i - 2) * 8, 0.5, padZ),
 			color,
 			Enum.Material.SmoothPlastic
 		)
@@ -246,8 +254,8 @@ local function stagePads(parent: Instance, pen: Pen)
 		prompt.RequiresLineOfSight = false
 		prompt.Parent = pad
 		local bb = Instance.new("BillboardGui")
-		bb.Size = UDim2.fromOffset(160, 40)
-		bb.StudsOffset = Vector3.new(0, 3, 0)
+		bb.Size = UDim2.fromScale(7.5, 1.4) -- en studs: con todos los carteles juntos no se pisan de lejos
+		bb.StudsOffset = Vector3.new(0, 2.2, 0)
 		bb.AlwaysOnTop = true
 		bb.MaxDistance = 60
 		bb.Parent = pad
@@ -255,7 +263,7 @@ local function stagePads(parent: Instance, pen: Pen)
 		text.Size = UDim2.fromScale(1, 1)
 		text.BackgroundTransparency = 1
 		text.Font = Enum.Font.GothamBold
-		text.TextSize = 20
+		text.TextScaled = true
 		text.TextColor3 = Color3.new(1, 1, 1)
 		text.TextStrokeTransparency = 0.4
 		text.Text = pen.species .. ": " .. name
@@ -282,17 +290,15 @@ function ZooBuilder.build()
 	local crit = Instance.new("Folder")
 	crit.Name = "Criaturas"
 	crit.Parent = root
-	for _, pen in PENS do
+	for row, pen in PENS do
 		fence(root, pen)
-		stagePads(root, pen)
+		stagePads(root, pen, row)
 		creatures(crit, pen)
 	end
 
-	-- Spawn entre los dos corrales, del lado de los carteles.
 	local spawn = workspace:FindFirstChildOfClass("SpawnLocation")
 	if spawn then
-		local first, last = PENS[1].center, PENS[#PENS].center
-		spawn.CFrame = CFrame.new((first.X + last.X) / 2, 0.5, first.Z - PEN_SIZE.Z / 2 - 16)
+		spawn.CFrame = CFrame.new(spawnPos())
 	end
 end
 
