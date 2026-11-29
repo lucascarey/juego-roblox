@@ -239,3 +239,10 @@ Errores que ya se resolvieron y no hay que reintroducir:
   del caparazón (en el centro el caparazón la tapa), puffs grandes (0.75 del radio) que suben con
   velocidad 1.5–3.5 y Drag 2: queda baja (~2 studs) pero espesa. Con aceleración hacia abajo quedaba una
   línea fina en el piso. La tierra se oscurece un 30% (con la luz se ve anaranjada).
+- **Bug (temblor al caminar)**: la altura del cuerpo salía de los pies y, al despegar, la pata pasaba de
+  golpe de su altura a la del destino; además cada pisada daba un rebote poco amortiguado. Ahora la altura
+  de la pata en el aire se interpola, los resortes del cuerpo van a 3 Hz y el rebote es crítico.
+- Medir temblor bien: animar en `PreSimulation` y leer posiciones en `PostSimulation`. Leyendo después de
+  `task.wait()` la pieza está desfasada un cuadro de la Root y da aceleraciones falsas enormes.
+- Enterrarse: patas adentro en 0.6 s, se hunde con resorte 0.55 Hz y al final se acomoda meciéndose ~2 s.
+  Mientras se entierra solo salta tierra (sin pasto ni polvo claro: se veían manchones blancos).

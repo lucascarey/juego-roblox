@@ -177,7 +177,6 @@ local function groundCloud(pos: Vector3, radius: number, duration: number, dirt:
 	holder.Parent = workspace.Terrain
 	-- Tierra oscura (con la luz se ve anaranjada si no) y polvo mezclado con tierra.
 	local earth = dirt:Lerp(Color3.new(0, 0, 0), 0.3)
-	local dustMix = dustColor:Lerp(earth, 0.5)
 	local emitters = {}
 	local function emitter(parent: Attachment, color: Color3, size: number, rate: number, alpha: number)
 		local e = Instance.new("ParticleEmitter")
@@ -216,7 +215,6 @@ local function groundCloud(pos: Vector3, radius: number, duration: number, dirt:
 		att.Position = Vector3.new(math.cos(a) * radius, 0.4, math.sin(a) * radius)
 		att.Parent = holder
 		emitter(att, earth, radius * 0.75, 8 + radius, 0):Emit(3) -- de entrada ya tapa
-		emitter(att, dustMix, radius * 1.0, 3 + radius * 0.4, 0.25)
 	end
 	task.delay(duration, function()
 		for _, e in emitters do
@@ -260,8 +258,11 @@ function CreatureFX.play(name: string, ev: Event)
 		-- Tierra y terrones que salen despedidos hacia atrás y arriba.
 		local back = (ev.dir or Vector3.zAxis) + Vector3.new(0, 1.2, 0)
 		chunks(ground, dirt, s, 10, back.Unit, 30)
-		chunks(ground, grass, s, 2, back.Unit, 30)
-		dust(ground, dustColor, s * 0.7, 2)
+		-- Enterrándose (Hermitaño) solo tierra: el pasto y el polvo claro se veían como manchones blancos.
+		if not (ev :: any).soloTierra then
+			chunks(ground, grass, s, 2, back.Unit, 30)
+			dust(ground, dustColor, s * 0.7, 2)
+		end
 	elseif name == "NubeTierra" then
 		-- Enterrarse / desenterrarse: nube espesa a ras del piso y terrones que saltan del borde.
 		local r = (ev :: any).radius or ev.size

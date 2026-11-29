@@ -314,16 +314,21 @@ function CrabAnimator:_burrow(dt: number)
 			local shell = self.m.Shell1 and self.m.Shell1.Part1
 			self:_emit("NubeTierra", self.vis2.Position, {
 				radius = if shell then shell.Size.X * 0.5 else self.span * 0.33,
-				duration = if buried then 1.6 else 3.8,
+				duration = if buried then 1.0 else 3.8,
 			})
 		end
+	end
+	if not buried then
+		self.buryT = nil
 	end
 	if buried then
 		self.unburyT = nil
 		for _, l in limbs do
-			l.tuck = math.min(1, l.tuck + dt / 0.35)
+			l.tuck = math.min(1, l.tuck + dt / 0.6)
 		end
-		step(self.sink, if limbs[#limbs].tuck > 0.5 then self.sinkDepth else 0, 1.1, 1, dt)
+		-- Se hunde más despacio y al final se acomoda (ver "settle" en update).
+		step(self.sink, if limbs[#limbs].tuck > 0.4 then self.sinkDepth else 0, 0.55, 1, dt)
+		self.buryT = (self.buryT or 0) + dt
 	else
 		if self.bury > 0.01 and not self.unburyT then
 			self.unburyT = 0
@@ -336,7 +341,7 @@ function CrabAnimator:_burrow(dt: number)
 				local k = (T - (i - 1) * per) / 0.45
 				if k > 0 and l.tuck > 0 then
 					if l.tuck >= 1 and l.foot then
-						self:_emit("Rascada", l.foot, { dir = UP })
+						self:_emit("Rascada", l.foot, { dir = UP, soloTierra = true })
 					end
 					l.tuck = math.max(0, 1 - smooth(k))
 				end
@@ -366,7 +371,7 @@ function CrabAnimator:_burrow(dt: number)
 				self:_emit(
 					"Rascada",
 					l.foot,
-					{ dir = (l.foot - (self.vis2 :: CFrame).Position) * Vector3.new(1, 0, 1) }
+					{ dir = (l.foot - (self.vis2 :: CFrame).Position) * Vector3.new(1, 0, 1), soloTierra = true }
 				)
 			end
 		end
@@ -509,7 +514,7 @@ function CrabAnimator:update(dt: number)
 			if leg.t >= 1 then
 				leg.foot = leg.to
 				self.lastLand[leg.group] = t
-				self.bob.v -= 0.6 * S
+				self.bob.v -= 0.2 * S
 				if speed > 0.3 then
 					self:_emit("Pisada", leg.foot, { speed = speed })
 				end
@@ -522,7 +527,9 @@ function CrabAnimator:update(dt: number)
 	-- Cuerpo: altura y plano desde los pies apoyados (adelante/atrás, izquierda/derecha).
 	local F, B, Lf, R, nF, nB, nL, nR = 0, 0, 0, 0, 0, 0, 0, 0
 	for _, leg in self.legs do
-		local y = if leg.t < 1 then leg.to.Y else leg.foot.Y
+		-- En el paso, la altura pasa suave de donde despegó a donde va a caer: saltar de una a la otra
+		-- al despegar movía el cuerpo de golpe (el temblor al caminar).
+		local y = if leg.t < 1 then lerp(leg.from.Y, leg.to.Y, smooth(leg.t)) else leg.foot.Y
 		if leg.n == 1 then
 			F, nF = F + y, nF + 1
 		elseif leg.n == 3 then
@@ -539,17 +546,17 @@ function CrabAnimator:update(dt: number)
 	local pitchT = if nF > 0 and nB > 0 then math.atan(((F / nF) - (B / nB)) / zSpan) else 0
 	local rollT = if nL > 0 and nR > 0 then -math.atan(((Lf / nL) - (R / nR)) / xSpan) else 0
 	local onGround = if air then 0 else 1
-	step(self.ground.dy, math.clamp(avg - nominal, -0.4 * self.legLen, 0.4 * self.legLen) * onGround, 6, 1, dt)
-	step(self.ground.pitch, math.clamp(pitchT, -0.4, 0.4) * onGround, 5, 1, dt)
-	step(self.ground.roll, math.clamp(rollT, -0.3, 0.3) * onGround, 5, 1, dt)
-	step(self.bob, 0, 3, 0.5, dt)
+	step(self.ground.dy, math.clamp(avg - nominal, -0.4 * self.legLen, 0.4 * self.legLen) * onGround, 3, 1, dt)
+	step(self.ground.pitch, math.clamp(pitchT, -0.4, 0.4) * onGround, 2.5, 1, dt)
+	step(self.ground.roll, math.clamp(rollT, -0.3, 0.3) * onGround, 2.5, 1, dt)
+	step(self.bob, 0, 4, 1, dt) -- sin rebote: amortiguado crítico
 
 	-- Respiración y vaivén de cada trípode; empujón y pinzazo mueven el cuerpo.
 	local breath = math.sin(t * TAU * 0.22) * 0.04 * S
 	local sway = 0
 	for _, leg in self.legs do
 		if leg.t < 1 then
-			sway += (if leg.group == 1 then 1 else -1) * math.sin(math.pi * leg.t) * 0.02
+			sway += (if leg.group == 1 then 1 else -1) * math.sin(math.pi * leg.t) * 0.01
 		end
 	end
 	local lungeT, shellPitch = 0, 0
@@ -568,9 +575,17 @@ function CrabAnimator:update(dt: number)
 		lungeT = 0.4 * smooth((a - 0.25) / 0.15) * (1 - smooth((a - 0.6) / 0.4))
 	end
 	step(self.lunge, lungeT * S, 5, 0.8, dt)
-	local digRock = 0
+	local digRock, settlePitch = 0, 0
 	if model:GetAttribute("Postura") == "Enterrado" and self.sink.x < self.sinkDepth * 0.95 then
-		digRock = math.sin(t * 22) * 0.03
+		digRock = math.sin(t * 14) * 0.025
+	end
+	-- Acomodarse: ya casi abajo, se mece un par de veces de costado y de adelante-atrás, cada vez menos.
+	local bt = self.buryT
+	if bt and bt > 1.2 and bt < 3.2 then
+		local k = (bt - 1.2) / 2
+		local decay = (1 - k) ^ 2
+		digRock += math.sin((bt - 1.2) * 7) * 0.05 * decay
+		settlePitch = math.sin((bt - 1.2) * 5 + 1) * 0.035 * decay
 	elseif self.unburyT and self.sink.x > 0.05 then
 		digRock = math.sin(t * 9) * 0.015
 	end
@@ -580,7 +595,7 @@ function CrabAnimator:update(dt: number)
 	local bodyT = visual
 		* CFrame.new(0, self.ground.dy.x + self.bob.x * 0.1 + breath - self.sink.x, -self.lunge.x)
 		* CFrame.new(pivot)
-		* CFrame.Angles(self.ground.pitch.x + shellPitch, 0, self.ground.roll.x + sway + digRock)
+		* CFrame.Angles(self.ground.pitch.x + shellPitch + settlePitch, 0, self.ground.roll.x + sway + digRock)
 		* CFrame.new(-pivot)
 	self.body.Transform = bodyT
 	local bodyCF = root.CFrame * c0 * bodyT * self.body.C1:Inverse() -- mundo (bodyT ya lleva el desfase Root -> vis2)
