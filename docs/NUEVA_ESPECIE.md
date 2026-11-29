@@ -318,3 +318,11 @@ Errores que ya se resolvieron y no hay que reintroducir:
 - El cuello levanta la cabeza si cualquier cosa que cuelga de ella (hocico, lóbulos, antenas y sus bolitas)
   toca el piso, también durante los ataques. En el mazazo la cabeza compensa (pega con la frente); sin eso
   las bolitas de las antenas entraban 2.6 studs en las lomas.
+
+## 19. Pinzas del Hermitaño en L (2026-11-29)
+- Pedido de Lucas: más chicas, en L, el brazo hacia afuera y arriba y el antebrazo con la mano bajando en
+  diagonal casi perpendiculares al piso, sin tocarlo. Medido: la punta más baja queda a 0.2-0.4 studs del
+  piso quieta, caminando, comiendo, en el pinzazo y en el empujón (antes -1.0 a -1.2 en las lomas).
+- `CrabAnimator`: la punta de la mano nunca baja de (largo de las pinzas + 0.2·S) sobre el piso (rayo por
+  cuadro); enterrándose no se aplica. En el empujón la mano baja menos (-0.2·S).
+- Cuidado con `sed` sobre `Textures.luau`: `Hermitano = ` también matchea `HuevoHermitano = `.

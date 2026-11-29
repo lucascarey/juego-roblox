@@ -217,6 +217,7 @@ function CrabAnimator.new(model: Model)
 		local A, B, H, F = m["ClawA" .. side], m["ClawB" .. side], m["ClawHand" .. side], m["ClawFinger" .. side]
 		if A and B and H then
 			local shoulder, elbow, wrist, tip = jointPos(A), jointPos(B), jointPos(H), tipOf(H.Part1)
+			local jawTip = m["ClawJawTip" .. side] or m["ClawJaw" .. side]
 			-- Todo en el espacio del cuerpo (Rear), que es el que se inclina.
 			local inv = self.bodyRest:Inverse()
 			table.insert(claws, {
@@ -231,6 +232,8 @@ function CrabAnimator.new(model: Model)
 				tip = inv * tip,
 				out = (inv.Rotation * (wrist - shoulder)) * Vector3.new(1, 0, 1),
 				tuck = 0,
+				-- Cuánto asoman las pinzas más allá de la punta de la mano (para no clavarlas en el piso).
+				jaw = if jawTip then (tipOf(jawTip.Part1) - tip).Magnitude else 0,
 			})
 		end
 	end
@@ -704,7 +707,7 @@ function CrabAnimator:update(dt: number)
 			-- Pinzas recogidas contra la cara para empujar con el caparazón.
 			local k2 = smooth(act.t / 0.2) * (1 - smooth((act.t - 0.8) / 0.3))
 			wrist = wrist:Lerp(claw.wrist + Vector3.new(-0.4 * sideSign * S, 0.4 * S, 1.0 * S), k2)
-			tip = tip:Lerp(claw.wrist + Vector3.new(-0.6 * sideSign * S, -0.6 * S, 0.6 * S), k2)
+			tip = tip:Lerp(claw.wrist + Vector3.new(-0.6 * sideSign * S, -0.2 * S, 0.6 * S), k2) -- pinzas cortas: con -0.6 tocaban el piso
 		elseif act.name == "Excavar" then
 			local dg = math.sin(t * 8 + i * math.pi)
 			wrist += Vector3.new(0, 0.3 * S * dg, -0.3 * S)
@@ -722,6 +725,16 @@ function CrabAnimator:update(dt: number)
 		local shJ = bodyCF * claw.A.C0
 		local wW = (bodyCF * CFrame.new(wrist)).Position
 		local tW = (bodyCF * CFrame.new(tip)).Position
+		-- Nunca dentro del piso: en las lomas (o comiendo) las pinzas se clavaban hasta 1.2 studs.
+		if claw.tuck < 0.05 then -- enterrándose sí van bajo tierra
+			local hit = workspace:Raycast(tW + Vector3.new(0, 3 * S, 0), Vector3.new(0, -8 * S, 0), rayParams)
+			local need = claw.jaw + 0.2 * S -- jaw ya está en studs del modelo
+			local gap = if hit then tW.Y - hit.Position.Y else math.huge
+			if gap < need then
+				tW += Vector3.new(0, need - gap, 0)
+				wW += Vector3.new(0, (need - gap) * 0.6, 0)
+			end
+		end
 		local elbow = kneeUp(shJ.Position, wW, claw.a, claw.b, up, bodyCF:VectorToWorldSpace(claw.out))
 		local armA = aim(claw.A, shJ, elbow - shJ.Position)
 		local elbowJ = armA * claw.B.C0

@@ -724,14 +724,16 @@ def hermitano():
     limb(P, "Chest", (3.3, 0.1, 0.1), (  # hombros más separados: las pinzas no se tocan
         # En L (dibujo de Lucas, 2026-11-29): el brazo baja hacia afuera y adelante, y el antebrazo con la
         # mano vuelven en diagonal hacia adentro y abajo, con la pinza mirando al centro.
-        ("ClawA", (1.5, 1.9, 1.5), (0.45, -0.6, -0.3), dict(ramp="stone", skin=dict(moss=0.6, mossTop=True, cracks=0.15))),
-        ("ClawB", (1.35, 1.0, 1.35), (-0.75, -0.45, -0.35), dict(ramp="stone", skin=skinM)),
-        ("ClawHand", (1.75, 1.4, 1.4), (-0.8, -0.05, -0.45), dict(ramp="stone", skin=skinM)),
+        # En L (pedido de Lucas, 2026-11-29): brazo hacia afuera, adelante y arriba; antebrazo y mano bajan
+        # en diagonal casi perpendiculares al piso, sin tocarlo. Más chicas que antes.
+        ("ClawA", (1.1, 1.4, 1.1), (0.5, 0.5, -0.5), dict(ramp="stone", skin=dict(moss=0.6, mossTop=True, cracks=0.15))),
+        ("ClawB", (1.0, 1.1, 1.0), (0.05, -1, -0.45), dict(ramp="stone", skin=skinM)),
+        ("ClawHand", (1.2, 1.0, 1.0), (0, -1, -0.6), dict(ramp="stone", skin=skinM)),
     ))
-    for nm, x in (("ClawJaw", 0.45), ("ClawFinger", -0.45)):
-        mirrored(part(nm, "ClawHand*", (0.8, 1.3, 1.2), (x, -0.7, 0), pivot=(0, 0.65, 0), ramp="stone",
+    for nm, x in (("ClawJaw", 0.3), ("ClawFinger", -0.3)):
+        mirrored(part(nm, "ClawHand*", (0.55, 0.8, 0.8), (x, -0.5, 0), pivot=(0, 0.4, 0), ramp="stone",
                       skin=dict(belly=0.4, cracks=0.2)), P)
-        mirrored(part(f"{nm}Tip", f"{nm}*", (0.6, 0.45, 0.9), (0, -0.65, 0), pivot=(0, 0.2, 0), ramp="dark", pattern="solid"), P)
+        mirrored(part(f"{nm}Tip", f"{nm}*", (0.4, 0.3, 0.6), (0, -0.4, 0), pivot=(0, 0.15, 0), ramp="dark", pattern="solid"), P)
     return {
         "name": "Hermitano",
         "seed": 31,
