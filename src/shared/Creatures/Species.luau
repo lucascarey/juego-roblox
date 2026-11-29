@@ -267,6 +267,8 @@ return {
 	HuevoGrieta = fromData(require(script.Parent.Data.HuevoGrieta) :: any, Textures.Atlas.HuevoGrieta),
 	Hermitano = fromData(require(script.Parent.Data.Hermitano) :: any, Textures.Atlas.Hermitano),
 	HuevoHermitano = fromData(require(script.Parent.Data.HuevoHermitano) :: any, Textures.Atlas.HuevoHermitano),
+	Vigia = fromData(require(script.Parent.Data.Vigia) :: any, Textures.Atlas.Vigia),
+	HuevoVigia = fromData(require(script.Parent.Data.HuevoVigia) :: any, Textures.Atlas.HuevoVigia),
 	Bipedo = bipedo(),
 	Serpentino = serpentino(),
 }

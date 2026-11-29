@@ -104,6 +104,29 @@ local SpeciesStats: { [string]: Stats } = {
 		sizeRange = { 0.5, 1.8 }, -- adultos de ~7 a ~25 studs (2 a 7 m)
 		youngSpeed = 0.35, -- la cría es muy chica: más lenta, pasos cortos y pesados
 	},
+	-- Especie 4: herbívora altísima de cuello largo; pega desde arriba con la cabeza y pisotea.
+	Vigia = {
+		walk = 7, -- patas largas: pasos largos y pausados
+		sprint = 24,
+		jumpPower = 16, -- grande y pesada: salta poco
+		jumpGravity = 0.7,
+		jumpForward = 8,
+		maxHealth = 170,
+		stamina = 100,
+		sprintCost = 15,
+		jumpCost = 28,
+		staminaRegen = 12,
+		regenRest = 3,
+		regenSleep = 7,
+		standUpRest = 2.6,
+		standUpSleep = 4.8,
+		damageTail = 0,
+		damageHead = 14,
+		damage = { Mazazo = 26, Pisoton = 20 },
+		primary = "Mazazo",
+		secondary = "Pisoton",
+		frontAttack = "Mazazo",
+	},
 }
 
 -- Las crías son más lentas y más débiles.

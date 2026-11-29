@@ -111,7 +111,9 @@ local function track(inst: Instance)
 		role = model:GetAttribute("Rol") :: string? or "Solo",
 		group = nil,
 		home = root.Position,
-		hover = root.Position.Y - (groundAt(root.Position) or root.Position.Y),
+		-- Nunca bajo el suelo: si el zoo la dejó enterrada (rayo antes de que exista el terreno nuevo), la
+		-- Root quedaba 5 studs adentro de la loma para siempre.
+		hover = math.max(0, root.Position.Y - (groundAt(root.Position) or root.Position.Y)),
 		rng = rng,
 		hunger = rng:NextNumber(0.5, 1),
 		energy = rng:NextNumber(0.5, 1),

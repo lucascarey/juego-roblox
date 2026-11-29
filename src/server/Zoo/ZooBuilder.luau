@@ -50,6 +50,14 @@ local PENS: { Pen } = {
 		padColors = { Color3.fromRGB(170, 200, 120), Color3.fromRGB(120, 160, 70), Color3.fromRGB(76, 112, 40) },
 		seed = 8.1,
 	},
+	{
+		species = "Vigia",
+		egg = "HuevoVigia",
+		center = V(570, 0, 80),
+		group = "Familia4",
+		padColors = { Color3.fromRGB(214, 170, 226), Color3.fromRGB(160, 110, 200), Color3.fromRGB(96, 70, 170) },
+		seed = 12.4,
+	},
 }
 local EDGE = 12 -- franja junto al cerco que queda plana
 local FLOOR_DEPTH = 12
@@ -133,7 +141,7 @@ local function baseplate(parent: Instance)
 		parent,
 		"Baseplate",
 		V(1024, 16, 1024),
-		CFrame.new(95, -8, 80),
+		CFrame.new((PENS[1].center.X + PENS[#PENS].center.X) / 2, -8, 80), -- centrada bajo todos los corrales
 		Color3.fromRGB(99, 95, 98),
 		Enum.Material.SmoothPlastic
 	)
@@ -285,7 +293,9 @@ function ZooBuilder.build()
 	for _, pen in PENS do
 		terrain(pen)
 	end
-	task.wait() -- los rayos no ven el terreno nuevo hasta el próximo cuadro
+	for _ = 1, 5 do
+		task.wait() -- los rayos no ven el terreno nuevo enseguida (con uno solo a veces daba 0)
+	end
 	baseplate(root)
 	local crit = Instance.new("Folder")
 	crit.Name = "Criaturas"

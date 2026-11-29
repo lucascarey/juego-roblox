@@ -286,3 +286,26 @@ Errores que ya se resolvieron y no hay que reintroducir:
 - Sin partículas al correr ni al frenar (atravesaban al personaje).
 - Musgo: paso caminar→trote→galope suavizado (resorte 3 Hz). Medido pie delantero bajo el piso:
   arrancando -0.28, frenando -0.27, galopando estable -0.6 studs (pendiente).
+
+## 18. Aprendido con la especie 4 (Vigía, jirafa de cuello largo)
+- Cuello de 4 tramos (`Neck1..Neck4` + `Head`): el animador lo detecta como "largo" (5 piezas o más). El
+  cuello hace el 80% del giro de mirar y la cabeza el 20%. Comer y el mazazo giran el cuello **desde la
+  base** (80% en `Neck1`): repartido en todos los tramos el cuello se enroscaba y la cabeza quedaba a 4
+  studs del pasto. La cabeza compensa para no quedar mirando hacia atrás.
+- Ataques nuevos: `Mazazo` (cabeza atrás y arriba, se para apenas en las traseras y la descarga adelante y
+  abajo; alcance 1.5 cuerpos) y `Pisoton` (se para en las traseras con las delanteras recogidas y las
+  baja de golpe; evento `Caida` en los pies). `act.rear` levanta el pecho y recoge las delanteras.
+- Patas traseras de ciervo: el mismo pantógrafo de Grieta (muslo y metatarso paralelos a 20°).
+- **Bug (todas)**: al frenar sobre una pendiente el pie se clavaba donde estaba, en el aire o bajo tierra
+  (hasta 1.8 studs con patas largas). Ahora el pie apoyado busca el suelo con un rayo.
+- **Nuevo (todas)**: quieta, acomoda de a un pie los que quedaron lejos de la cadera (>15% del largo) con un
+  paso corto de 0.4 s, en vertical bajo la cadera (no perpendicular al cuerpo: en las lomas se abrían).
+- Acostada con patas largas: el muslo va casi horizontal (si no, rodilla y caña atravesaban el piso 1 stud).
+  Dormida no baja el cuerpo (se recuesta de costado y la esquina de la panza entraba 0.85).
+- **Bug (zoo)**: con un solo `task.wait()` los rayos a veces no veían el terreno nuevo y las criaturas
+  quedaban enterradas en las lomas (la IA guardaba ese `hover` negativo para siempre). Ahora espera 5
+  cuadros y la IA nunca usa `hover` < 0.
+- Para probar una IA quieta: sacarle el tag `Creature`, poner `IA = nil` y `Accion = nil`, y volver a
+  ponerle el tag (si queda una `Accion` puesta, no acomoda los pies).
+- Medido: comer, cabeza a 0.6 del pasto; mazazo, cabeza a 0.55 del suelo y 11 studs adelante; pisotón,
+  delanteras a 3 studs; acostada y dormida sin atravesar el piso (salvo ~0.5 un instante al bajar).

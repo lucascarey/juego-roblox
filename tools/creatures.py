@@ -758,6 +758,90 @@ def huevo_hermitano():
     ramps = dict(HERMITANO_RAMPS, belly=HERMITANO_RAMPS["dark"])
     return {"name": "HuevoHermitano", "seed": 32, "scale": 0.8, "ramps": ramps, "parts": P}
 
+VIGIA_RAMPS = {
+    "body": [(78, 30, 92), (100, 40, 116), (122, 52, 138), (142, 66, 156), (160, 84, 172)],
+    "belly": [(176, 104, 170), (196, 124, 188), (212, 144, 202), (224, 162, 212), (234, 182, 222)],
+    "moss": [(28, 34, 96), (36, 44, 118), (46, 56, 140), (58, 70, 160), (72, 86, 176)],
+    "dark": [(40, 18, 56), (52, 24, 72), (64, 30, 88), (78, 38, 104), (92, 48, 120)],
+}
+
+
+def vigia():
+    """Especie 4 (planilla de Lucas, 2026-11-29, docs/referencias/especie4_planilla.png): herbívora
+    CUADRÚPEDA muy alta, como una jirafa grande. Frente 4 patas, costado 4, arriba 4. Cuello largo casi
+    vertical, cabeza chica con dos lóbulos planos a los costados (T), dos antenas con bolita azul,
+    cresta de púas cortas en el lomo, cola corta en abanico. Violeta, panza rosa, lomo y cabeza azules.
+    Ataques: mazazo con la cabeza desde arriba (clic izq.) y pisotón (clic der.).
+    Rasgo de cría: cabeza grande, cuello y lóbulos cortos, patas largas desde chica."""
+    body = dict(belly=0.3, moss=0.35, mossTop=True)
+    P = []
+    # Cuerpo: anca (raíz) y pecho, apenas más alto adelante. Vientre a 5.8 studs del piso.
+    P.append(part("Rear", "Root", (3.5, 3.6, 3.5), (0, 7.6, 1.75), skin=body, baby=(1, 1, 0.8)))
+    P.append(part("Chest", "Rear", (3.75, 3.9, 3.5), (0, 0.15, -1.75), pivot=(0, 0, 1.75), skin=body, baby=(1, 1, 0.8)))
+    # Cuello en cuatro tramos que se afinan: nace inclinado hacia adelante y termina vertical
+    # (70° + 6 + 6 + 4 = 86°). Adelante rosa (cara de abajo del tramo), atrás azul (cara de arriba).
+    neck = dict(belly=0.35, moss=0.25, mossTop=True)
+    prev, plen, j = "Chest", 0, (0, 1.1, -1.1)
+    for i, (w, ln, r) in enumerate(((1.75, 2.1, 70), (1.55, 2.0, 6), (1.4, 2.0, 6), (1.25, 1.9, 4)), 1):
+        P.append(part(f"Neck{i}", prev, (w, w, ln), j if i == 1 else (0, 0, -plen / 2), pivot=(0, 0, ln / 2),
+                      rot=(r, 0, 0), skin=neck, baby=(1, 1, 0.55)))
+        prev, plen = f"Neck{i}", ln
+    # Cabeza horizontal, la nariz apenas hacia abajo; el cuello entra por atrás y abajo.
+    P.append(part("Head", "Neck4", (2, 1.6, 2.2), (0, 0, -0.95), pivot=(0, -0.45, 0.75), rot=(-92, 0, 0),
+                  skin=dict(belly=0.3, mossTop=True), baby=1.6))
+    P.append(part("Snout", "Head", (1.3, 1.0, 1.1), (0, -0.25, -1.1), pivot=(0, 0, 0.45), ramp="belly", baby=1.4))
+    P.append(part("Mouth", "Snout", (0.6, 0.1, 0.1), (0, -0.25, -0.56), ramp="dark", flat=True, baby=1.4))
+    mirrored(part("Eye", "Head", (0.3, 0.3, 0.1), (0.62, 0.3, -1.12), ramp="eye", flat=True, baby=1.5), P)
+    # Lóbulos en T: dos tramos planos hacia los costados, que se afinan y van apenas hacia atrás y arriba.
+    limb(P, "Head", (0.95, 0.3, 0.25), (
+        ("LobeA", (0.85, 2.0, 1.3), (1, 0.05, 0.1), None),
+        ("LobeB", (0.55, 1.9, 0.9), (1, 0.12, 0.22), None),
+    ), ramp="moss", baby=0.6)
+    # Antenas: dos tramos finos casi verticales, apenas abiertos, con la bolita azul en la punta.
+    mirrored(part("Ant1", "Head", (0.3, 1.6, 0.3), (0.45, 0.8, 0.1), pivot=(0, -0.8, 0), rot=(-5, 0, -8), ramp="body", pattern="solid", baby=0.8), P)
+    mirrored(part("Ant2", "Ant1*", (0.25, 1.5, 0.25), (0, 0.8, 0), pivot=(0, -0.75, 0), rot=(0, 0, -6), ramp="body", pattern="solid", baby=0.8), P)
+    mirrored(part("AntBall", "Ant2*", (0.6, 0.6, 0.6), (0, 0.85, 0), ramp="moss", pattern="solid", baby=1.0), P)
+    # Patas largas y finas. Delanteras rectas (6.4 studs) bajo el pecho.
+    leg = dict(belly=0.25)
+    mirrored(part("LegFU", "Chest", (1.0, 3.2, 1.0), (1.05, -1.35, -0.6), pivot=(0, 1.6, 0), skin=leg, baby=1.1), P)
+    mirrored(part("LegFL", "LegFU*", (0.7, 3.2, 0.75), (0, -1.6, 0), pivot=(0, 1.6, 0), skin=leg, baby=1.1), P)
+    # Traseras de ciervo (talón atrás), en pantógrafo como Grieta: muslo y metatarso paralelos a 20°
+    # hacia adelante y la caña hacia atrás, con el tobillo justo debajo de la cadera (cadera a 6.6):
+    #   muslo 2.4·sen20 (0.82) + metatarso 2.6·sen20 (0.89) = caña 2.56·sen41.96 (1.71)
+    #   2.4·cos20 (2.26) + 2.6·cos20 (2.44) + 2.56·cos41.96 (1.90) = 6.6
+    mirrored(part("LegBU", "Rear", (1.2, 2.4, 1.4), (1.3, -1.0, 0.6), pivot=(0, 1.2, 0), rot=(20, 0, 0), skin=leg, baby=1.1), P)
+    mirrored(part("LegBL", "LegBU*", (0.8, 2.56, 0.85), (0, -1.2, 0), pivot=(0, 1.28, 0), rot=(-61.96, 0, 0), skin=leg, baby=1.1), P)
+    mirrored(part("LegBM", "LegBL*", (0.65, 2.6, 0.7), (0, -1.28, 0), pivot=(0, 1.3, 0), rot=(61.96, 0, 0), skin=leg, baby=1.1), P)
+    # Cresta de púas cortas de la cruz a la cadera, inclinadas hacia atrás.
+    spikes = (("Chest", -1.0, 1.95), ("Chest", 0.2, 1.95), ("Chest", 1.3, 1.95), ("Rear", -0.6, 1.8), ("Rear", 0.6, 1.8))
+    for i, (parent, z, top) in enumerate(spikes, 1):
+        P.append(part(f"Spike{i}", parent, (0.4, 0.45, 0.45), (0, top, z), pivot=(0, -0.2, 0), rot=(28, 0, 0),
+                      ramp="moss", pattern="solid", baby=0.5))
+        P.append(part(f"SpikeTip{i}", f"Spike{i}", (0.25, 0.35, 0.25), (0, 0.22, 0), pivot=(0, -0.17, 0),
+                      rot=(8, 0, 0), ramp="moss", pattern="solid", baby=0.5))
+    # Cola corta: un tallo que sube y el abanico redondo (bloques en cruz para que se vea redondo).
+    P.append(part("Tail1", "Rear", (1.3, 1.2, 1.2), (0, 0.9, 1.75), pivot=(0, 0, -0.6), rot=(-35, 0, 0), skin=dict(moss=0.4), baby=(1, 1, 0.6)))
+    P.append(part("Tail2", "Tail1", (2.0, 2.2, 2.2), (0, 0, 0.6), pivot=(0, -0.2, -1.0), rot=(5, 0, 0), skin=dict(moss=0.5, mossTop=True), baby=(1, 1, 0.6)))
+    P.append(part("TailFanA", "Tail2", (2.4, 1.5, 1.6), (0, 0, 0.1), skin=dict(moss=0.5, mossTop=True), baby=(1, 1, 0.6)))
+    P.append(part("TailFanB", "Tail2", (1.4, 2.6, 1.6), (0, 0, 0.1), skin=dict(moss=0.5, mossTop=True), baby=(1, 1, 0.6)))
+    return {"name": "Vigia", "seed": 41, "babySize": 0.3, "ramps": VIGIA_RAMPS,
+            "solids": {"eye": (24, 18, 32)}, "parts": P}
+
+
+def huevo_vigia():
+    """Huevo violeta con la tapa azul y manchas azules (sin planilla de Lucas: armado a ojo)."""
+    P = []
+    prev, prev_h = "Root", 0
+    layers = ((2.5, 0.75, 0.2, 1), (3.25, 1.5, 0.3, 0.5), (3, 1.25, 0.4, 0), (2.5, 0.75, 0.6, 0), (1.75, 0.5, 1, 0))
+    for i, (w, h, moss, belly) in enumerate(layers, 1):
+        skin = dict(belly=belly, moss=moss, mossTop=i >= 3)
+        joint = (0, h / 2, 0) if prev == "Root" else (0, (prev_h + h) / 2, 0)
+        P.append(part(f"Capa{i}", prev, (w, h, w - 0.75), joint, skin=skin))
+        P.append(part(f"Cruz{i}", f"Capa{i}", (w - 0.75, h, w), (0, 0, 0), skin=skin))
+        prev, prev_h = f"Capa{i}", h
+    return {"name": "HuevoVigia", "seed": 43, "ramps": VIGIA_RAMPS, "parts": P}
+
+
 
 if __name__ == "__main__":
     export(cuadrupedo())
@@ -767,3 +851,5 @@ if __name__ == "__main__":
     export(huevo_grieta())
     export(hermitano())
     export(huevo_hermitano())
+    export(vigia())
+    export(huevo_vigia())

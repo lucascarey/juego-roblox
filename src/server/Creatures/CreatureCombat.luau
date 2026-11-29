@@ -17,6 +17,8 @@ CreatureCombat.TIMING = {
 	Mordisco = { hit = 0.45, total = 1.1 },
 	Pinzazo = { hit = 0.42, total = 1.0 },
 	Empujon = { hit = 0.4, total = 1.1 },
+	Mazazo = { hit = 0.58, total = 1.4 },
+	Pisoton = { hit = 0.7, total = 1.4 },
 }
 
 local function sizeOf(model: Model): (number, number)
@@ -78,7 +80,16 @@ function CreatureCombat.resolve(attacker: Model, kind: string, attackerName: str
 		if kind == "Coletazo" then
 			-- Semicírculo detrás del animal (+Z es atrás), de radio medio cuerpo + cola.
 			hit = dist < bodyLen * 0.5 + tailLen and rel.Z >= 0
-		elseif kind == "Cabezazo" or kind == "Mordisco" or kind == "Pinzazo" or kind == "Empujon" then
+		elseif kind == "Mazazo" then
+			-- Cuello largo: la cabeza cae lejos adelante.
+			hit = rel.Z < 0 and dist < bodyLen * 1.5 and math.abs(rel.X) < bodyLen * 0.6
+		elseif
+			kind == "Cabezazo"
+			or kind == "Mordisco"
+			or kind == "Pinzazo"
+			or kind == "Empujon"
+			or kind == "Pisoton"
+		then
 			-- Adelante, cerca.
 			hit = rel.Z < 0 and dist < bodyLen * 0.9 and math.abs(rel.X) < bodyLen * 0.5
 		end
