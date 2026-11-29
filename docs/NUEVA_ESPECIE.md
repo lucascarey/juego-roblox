@@ -309,3 +309,12 @@ Errores que ya se resolvieron y no hay que reintroducir:
   ponerle el tag (si queda una `Accion` puesta, no acomoda los pies).
 - Medido: comer, cabeza a 0.6 del pasto; mazazo, cabeza a 0.55 del suelo y 11 studs adelante; pisotón,
   delanteras a 3 studs; acostada y dormida sin atravesar el piso (salvo ~0.5 un instante al bajar).
+- **Comparar lado a lado con la planilla ANTES de dar la especie por buena** (lo pide la skill de especies y
+  me lo salteé): la primera Vigía tenía el cuerpo grande y las patas cortas. Corregido: vientre a 7.65,
+  cuello más fino, cola en abanico hacia atrás, menos manchas, garrón suave (10°).
+- **Bug (Grieta y Vigía)**: con el muslo girado en el C0 (pantógrafo), el pie apoyado se apuntaba con el -Y
+  de la articulación, que no es la dirección cadera-tobillo: quieta, el pie quedaba 20-35° atrás (2.9 studs
+  en la Vigía). Ahora cada pata guarda `restDir` (cadera -> tobillo en reposo) y el IK apunta eso.
+- El cuello levanta la cabeza si cualquier cosa que cuelga de ella (hocico, lóbulos, antenas y sus bolitas)
+  toca el piso, también durante los ataques. En el mazazo la cabeza compensa (pega con la frente); sin eso
+  las bolitas de las antenas entraban 2.6 studs en las lomas.

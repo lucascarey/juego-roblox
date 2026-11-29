@@ -76,6 +76,7 @@ type Leg = {
 	lieMeta: number,
 	plantW: Spring,
 	footLift: number, -- en reposo, altura del extremo de la pata sobre el piso (un pie aparte queda abajo)
+	restDir: Vector3, -- en reposo, dirección cadera -> tobillo en el marco de la articulación (C0)
 	settleFrom: Vector3?, -- quieta: paso corto para acomodar un pie que quedó lejos de la cadera
 	settleTo: Vector3?,
 	settleT0: number?,
@@ -272,6 +273,9 @@ function CreatureAnimator.new(model: Model)
 					lieKnee = math.rad(-84) - lieThigh - (lowA - upA),
 					lieMeta = math.rad(90 + 84) - (metaA - lowA),
 					footLift = ankle.Y - lowest,
+					-- Con el muslo girado en el C0 (pantógrafo: Grieta, Vigía) el tobillo no está sobre el -Y de la
+					-- articulación: apuntar ese eje al pie dejaba el pie 20-35° atrás (2.9 studs en la Vigía).
+					restDir = (p0 * upper.C0):VectorToObjectSpace(ankle - hip).Unit,
 				})
 				hipY = math.max(hipY, hip.Y)
 			end
@@ -302,6 +306,22 @@ function CreatureAnimator.new(model: Model)
 		end
 	end
 	self.neck = neck
+	-- Lo que cuelga de la cabeza (hocico, lóbulos, antenas y sus bolitas): el cuello lo levanta si toca el piso.
+	local headParts = {}
+	local headPart = m.Head and m.Head.Part1
+	if headPart then
+		local seen = { [headPart] = true }
+		for _ = 1, 3 do
+			for _, mt in m do
+				local p1 = mt.Part1 :: BasePart
+				if seen[mt.Part0 :: BasePart] and not seen[p1] then
+					seen[p1] = true
+					table.insert(headParts, p1)
+				end
+			end
+		end
+	end
+	self.headParts = headParts
 
 	-- Boca en estrella (Grieta): pétalos que respiran, mastican, se cierran al dormir y muerden.
 	local petals = {}
@@ -618,8 +638,8 @@ function CreatureAnimator:_locomotion(dt: number)
 			-- Si el cuerpo giró tanto que el pie quedaría muy estirado, lo vuelve a apoyar bajo la cadera.
 			local D0 = leg.D0
 			if Vector3.new(p.X, 0, p.Z).Magnitude > 0.45 * D0 or p.Y > -0.3 * D0 then
-				leg.plant = (hipCF * CFrame.new(0, -D0, 0)).Position
-				p = Vector3.new(0, -D0, 0)
+				p = leg.restDir * D0
+				leg.plant = hipCF:PointToWorldSpace(p)
 			end
 			-- Se frenó a mitad de paso: al rato acomoda de a un pie los que quedaron lejos de la cadera, con un
 			-- paso corto (con patas largas se veía congelada con las patas abiertas).
@@ -651,9 +671,9 @@ function CreatureAnimator:_locomotion(dt: number)
 			-- Apuntar la pata al pie con una rotación real (pitch y roll por separado fallan con
 			-- ángulos grandes) y doblar la rodilla para que el largo coincida.
 			local toFoot = p.Unit
-			local axis = Vector3.new(0, -1, 0):Cross(toFoot)
+			local axis = leg.restDir:Cross(toFoot)
 			local aim = if axis.Magnitude > 1e-4
-				then CFrame.fromAxisAngle(axis.Unit, math.acos(math.clamp(-toFoot.Y, -1, 1)))
+				then CFrame.fromAxisAngle(axis.Unit, math.acos(math.clamp(leg.restDir:Dot(toFoot), -1, 1)))
 				else CFrame.identity
 			local plantHip, plantKnee = legIK(leg, p.Magnitude)
 			local plantedCF = aim * CFrame.Angles(plantHip, 0, 0)
@@ -1124,10 +1144,10 @@ function CreatureAnimator:_action(dt: number): (number, ActionOut)
 			neckP, lunge, rear = 0.6 * s, -0.2 * s, 0.25 * s
 		elseif k < 0.6 then
 			local s = smooth((k - 0.45) / 0.15)
-			neckP, lunge, rear = lerp(0.6, -2.3, s), lerp(-0.2, 0.6, s), lerp(0.25, 0, s)
+			neckP, lunge, rear = lerp(0.6, -2.5, s), lerp(-0.2, 0.6, s), lerp(0.25, 0, s)
 		elseif k < 1.4 then
 			local s = smooth((k - 0.6) / 0.8)
-			neckP, lunge, rear = lerp(-2.3, 0, s), lerp(0.6, 0, s), 0
+			neckP, lunge, rear = lerp(-2.5, 0, s), lerp(0.6, 0, s), 0
 		else
 			neckP, lunge, rear = 0, 0, 0
 		end
@@ -1338,7 +1358,7 @@ function CreatureAnimator:update(dt: number)
 		-- Cuello largo: baja el cuello casi recto girando desde la base (repartido en todos los tramos se
 		-- enroscaba hacia adelante y la cabeza quedaba a 4 studs del pasto).
 		-- El mazazo también gira desde la base: el cuello va recto como un mango y la cabeza es la maza.
-		local eatNeck = if long then eat * (-2.3 + chew) + act.neckPitch else 0
+		local eatNeck = if long then eat * (-2.65 + chew) + act.neckPitch else 0
 		if long then
 			pitch -= act.neckPitch
 		end
@@ -1364,7 +1384,9 @@ function CreatureAnimator:update(dt: number)
 			}
 			else { -(0.3 * rest + 0.75 * sleep) / n, -(0.3 * rest + 0.75 * sleep) / n }
 		if long then
-			fold[n] = 0.05 * rest + 1.2 * sleep + 1.43 * eat -- la cabeza no queda mirando hacia atrás
+			-- La cabeza no queda mirando hacia atrás al comer; en el mazazo pega con la frente (sin esto las
+			-- antenas apuntaban al piso y lo atravesaban).
+			fold[n] = 0.05 * rest + 1.2 * sleep + 1.43 * eat - 0.55 * act.neckPitch
 		end
 		for i, motor in self.neck do
 			local w = weights[i] or 0
@@ -1375,17 +1397,15 @@ function CreatureAnimator:update(dt: number)
 		-- transición: si la cabeza (o los pétalos) quedan bajo el suelo, el cuello la levanta lo justo.
 		local headM = self.m.Head
 		local lift = self.headLift or 0
-		if headM and (rest > 0.01 or eat > 0.01 or lift > 0) and dig < 0.01 then -- sigue hasta soltar del todo al levantarse
+		if headM and (rest > 0.01 or eat > 0.01 or math.abs(act.neckPitch) > 0.01 or lift > 0) and dig < 0.01 then -- sigue hasta soltar del todo al levantarse
 			local head = headM.Part1 :: BasePart
 			local lowest = math.huge
 			local parts = { head }
 			for _, nm in self.neck do
 				table.insert(parts, nm.Part1 :: BasePart) -- cuello y nuca también (la nuca quedaba abajo)
 			end
-			for _, mt in self.m do
-				if mt.Part0 == head then
-					table.insert(parts, mt.Part1 :: BasePart) -- hocico, lóbulos: lo que cuelga de la cabeza
-				end
+			for _, p in self.headParts do
+				table.insert(parts, p)
 			end
 			for i, tipM in self.petalTips or {} do
 				table.insert(parts, tipM.Part1 :: BasePart)

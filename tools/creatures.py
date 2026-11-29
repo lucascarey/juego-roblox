@@ -773,16 +773,17 @@ def vigia():
     cresta de púas cortas en el lomo, cola corta en abanico. Violeta, panza rosa, lomo y cabeza azules.
     Ataques: mazazo con la cabeza desde arriba (clic izq.) y pisotón (clic der.).
     Rasgo de cría: cabeza grande, cuello y lóbulos cortos, patas largas desde chica."""
-    body = dict(belly=0.3, moss=0.35, mossTop=True)
+    body = dict(belly=0.3, moss=0.12, mossTop=True)  # pocas manchas grandes (con más parecía camuflaje)
     P = []
-    # Cuerpo: anca (raíz) y pecho, apenas más alto adelante. Vientre a 5.8 studs del piso.
-    P.append(part("Rear", "Root", (3.5, 3.6, 3.5), (0, 7.6, 1.75), skin=body, baby=(1, 1, 0.8)))
+    # Cuerpo: anca (raíz) y pecho, apenas más alto adelante. Vientre a 7.65 studs del piso: patas largas
+    # como en la planilla (comparada lado a lado: con 5.8 el cuerpo se veía grande y pesado).
+    P.append(part("Rear", "Root", (3.5, 3.6, 3.5), (0, 9.45, 1.75), skin=body, baby=(1, 1, 0.8)))
     P.append(part("Chest", "Rear", (3.75, 3.9, 3.5), (0, 0.15, -1.75), pivot=(0, 0, 1.75), skin=body, baby=(1, 1, 0.8)))
     # Cuello en cuatro tramos que se afinan: nace inclinado hacia adelante y termina vertical
     # (70° + 6 + 6 + 4 = 86°). Adelante rosa (cara de abajo del tramo), atrás azul (cara de arriba).
-    neck = dict(belly=0.35, moss=0.25, mossTop=True)
+    neck = dict(belly=0.35, moss=0.1, mossTop=True)
     prev, plen, j = "Chest", 0, (0, 1.1, -1.1)
-    for i, (w, ln, r) in enumerate(((1.75, 2.1, 70), (1.55, 2.0, 6), (1.4, 2.0, 6), (1.25, 1.9, 4)), 1):
+    for i, (w, ln, r) in enumerate(((1.4, 2.1, 70), (1.25, 2.0, 6), (1.1, 2.0, 6), (1.0, 1.9, 4)), 1):
         P.append(part(f"Neck{i}", prev, (w, w, ln), j if i == 1 else (0, 0, -plen / 2), pivot=(0, 0, ln / 2),
                       rot=(r, 0, 0), skin=neck, baby=(1, 1, 0.55)))
         prev, plen = f"Neck{i}", ln
@@ -803,15 +804,16 @@ def vigia():
     mirrored(part("AntBall", "Ant2*", (0.6, 0.6, 0.6), (0, 0.85, 0), ramp="moss", pattern="solid", baby=1.0), P)
     # Patas largas y finas. Delanteras rectas (6.4 studs) bajo el pecho.
     leg = dict(belly=0.25)
-    mirrored(part("LegFU", "Chest", (1.0, 3.2, 1.0), (1.05, -1.35, -0.6), pivot=(0, 1.6, 0), skin=leg, baby=1.1), P)
-    mirrored(part("LegFL", "LegFU*", (0.7, 3.2, 0.75), (0, -1.6, 0), pivot=(0, 1.6, 0), skin=leg, baby=1.1), P)
-    # Traseras de ciervo (talón atrás), en pantógrafo como Grieta: muslo y metatarso paralelos a 20°
-    # hacia adelante y la caña hacia atrás, con el tobillo justo debajo de la cadera (cadera a 6.6):
-    #   muslo 2.4·sen20 (0.82) + metatarso 2.6·sen20 (0.89) = caña 2.56·sen41.96 (1.71)
-    #   2.4·cos20 (2.26) + 2.6·cos20 (2.44) + 2.56·cos41.96 (1.90) = 6.6
-    mirrored(part("LegBU", "Rear", (1.2, 2.4, 1.4), (1.3, -1.0, 0.6), pivot=(0, 1.2, 0), rot=(20, 0, 0), skin=leg, baby=1.1), P)
-    mirrored(part("LegBL", "LegBU*", (0.8, 2.56, 0.85), (0, -1.2, 0), pivot=(0, 1.28, 0), rot=(-61.96, 0, 0), skin=leg, baby=1.1), P)
-    mirrored(part("LegBM", "LegBL*", (0.65, 2.6, 0.7), (0, -1.28, 0), pivot=(0, 1.3, 0), rot=(61.96, 0, 0), skin=leg, baby=1.1), P)
+    mirrored(part("LegFU", "Chest", (1.0, 4.125, 1.0), (1.05, -1.35, -0.6), pivot=(0, 2.0625, 0), skin=leg, baby=1.1), P)
+    mirrored(part("LegFL", "LegFU*", (0.7, 4.125, 0.75), (0, -2.0625, 0), pivot=(0, 2.0625, 0), skin=leg, baby=1.1), P)
+    # Traseras de ciervo (talón atrás, suave como en la planilla), en pantógrafo como Grieta: muslo y
+    # metatarso paralelos a 10° hacia adelante y la caña hacia atrás, con el tobillo justo debajo de la
+    # cadera (cadera a 8.45):
+    #   muslo 3.1·sen10 (0.54) + metatarso 3.33·sen10 (0.58) = caña 2.4·sen27.8 (1.12)
+    #   3.1·cos10 (3.05) + 3.33·cos10 (3.28) + 2.4·cos27.8 (2.12) = 8.45
+    mirrored(part("LegBU", "Rear", (1.2, 3.1, 1.4), (1.3, -1.0, 0.6), pivot=(0, 1.55, 0), rot=(10, 0, 0), skin=leg, baby=1.1), P)
+    mirrored(part("LegBL", "LegBU*", (0.8, 2.394, 0.85), (0, -1.55, 0), pivot=(0, 1.197, 0), rot=(-37.8, 0, 0), skin=leg, baby=1.1), P)
+    mirrored(part("LegBM", "LegBL*", (0.65, 3.33, 0.7), (0, -1.197, 0), pivot=(0, 1.665, 0), rot=(37.8, 0, 0), skin=leg, baby=1.1), P)
     # Cresta de púas cortas de la cruz a la cadera, inclinadas hacia atrás.
     spikes = (("Chest", -1.0, 1.95), ("Chest", 0.2, 1.95), ("Chest", 1.3, 1.95), ("Rear", -0.6, 1.8), ("Rear", 0.6, 1.8))
     for i, (parent, z, top) in enumerate(spikes, 1):
@@ -820,10 +822,11 @@ def vigia():
         P.append(part(f"SpikeTip{i}", f"Spike{i}", (0.25, 0.35, 0.25), (0, 0.22, 0), pivot=(0, -0.17, 0),
                       rot=(8, 0, 0), ramp="moss", pattern="solid", baby=0.5))
     # Cola corta: un tallo que sube y el abanico redondo (bloques en cruz para que se vea redondo).
-    P.append(part("Tail1", "Rear", (1.3, 1.2, 1.2), (0, 0.9, 1.75), pivot=(0, 0, -0.6), rot=(-35, 0, 0), skin=dict(moss=0.4), baby=(1, 1, 0.6)))
-    P.append(part("Tail2", "Tail1", (2.0, 2.2, 2.2), (0, 0, 0.6), pivot=(0, -0.2, -1.0), rot=(5, 0, 0), skin=dict(moss=0.5, mossTop=True), baby=(1, 1, 0.6)))
-    P.append(part("TailFanA", "Tail2", (2.4, 1.5, 1.6), (0, 0, 0.1), skin=dict(moss=0.5, mossTop=True), baby=(1, 1, 0.6)))
-    P.append(part("TailFanB", "Tail2", (1.4, 2.6, 1.6), (0, 0, 0.1), skin=dict(moss=0.5, mossTop=True), baby=(1, 1, 0.6)))
+    P.append(part("Tail1", "Rear", (1.3, 1.2, 1.2), (0, 0.9, 1.75), pivot=(0, 0, -0.6), rot=(-20, 0, 0), skin=dict(moss=0.3), baby=(1, 1, 0.6)))
+    # Abanico ancho hacia atrás, casi a la altura del lomo (como en la planilla), redondeado con cruces.
+    P.append(part("Tail2", "Tail1", (2.2, 2.4, 2.8), (0, 0, 0.6), pivot=(0, -0.3, -1.3), rot=(14, 0, 0), skin=dict(moss=0.25, mossTop=True), baby=(1, 1, 0.6)))
+    P.append(part("TailFanA", "Tail2", (2.8, 1.6, 2.2), (0, 0, 0.2), skin=dict(moss=0.25, mossTop=True), baby=(1, 1, 0.6)))
+    P.append(part("TailFanB", "Tail2", (1.6, 3.0, 2.2), (0, 0, 0.2), skin=dict(moss=0.25, mossTop=True), baby=(1, 1, 0.6)))
     return {"name": "Vigia", "seed": 41, "babySize": 0.3, "ramps": VIGIA_RAMPS,
             "solids": {"eye": (24, 18, 32)}, "parts": P}
 
