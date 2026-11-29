@@ -442,8 +442,9 @@ function CrabAnimator:update(dt: number)
 
 	-- Paso: umbral y duración crecen con el tamaño (pasos largos y lentos en los grandes). Rápido o
 	-- girando, el paso se acorta en tiempo para que el pie no se quede atrás fuera del alcance.
-	local thresh = 0.12 * self.span
-	local baseDur = math.clamp(0.3 * math.sqrt(S), 0.16, 0.55)
+	-- Pasos más largos y lentos (con 0.12 eran rapiditos y a 15-30 fps se veían como un temblor).
+	local thresh = 0.15 * self.span
+	local baseDur = math.clamp(0.3 * math.sqrt(S), 0.2, 0.55)
 	local lift = 0.09 * self.span
 
 	-- Lugar de reposo de cada pie ahora y su velocidad (incluye el giro en el lugar).
@@ -472,7 +473,7 @@ function CrabAnimator:update(dt: number)
 		end
 	end
 	-- Los dos trípodes tienen que alcanzar a dar su paso mientras el pie recorre ~1.8 umbrales.
-	local dur = math.clamp(0.6 * thresh / math.max(maxHV, 0.1), 0.1, baseDur)
+	local dur = math.clamp(0.6 * thresh / math.max(maxHV, 0.1), 0.2, baseDur) -- mínimo 0.2 s: más rápido se ve temblor; lo que falte, patina
 	local function startStep(leg)
 		local hv = leg.homeVel * Vector3.new(1, 0, 1)
 		local hvm = hv.Magnitude
@@ -500,7 +501,21 @@ function CrabAnimator:update(dt: number)
 		end
 		for _, leg in self.legs do
 			if leg.urgent and leg.t >= 1 then
-				startStep(leg)
+				-- Giro brusco o frenada: un pie que quedó muy lejos da el paso solo si hay menos de 3 patas
+				-- en el aire; si no, se arrastra hacia su lugar (patina, sin levantar todas las patas).
+				local inAir = 0
+				for _, other in self.legs do
+					if other.t < 1 then
+						inAir += 1
+					end
+				end
+				if inAir < 3 then
+					startStep(leg)
+				else
+					local slide = 1 - math.exp(-dt * 5)
+					local target = Vector3.new(leg.homeW.X, leg.foot.Y, leg.homeW.Z)
+					leg.foot = leg.foot:Lerp(target, slide)
+				end
 			end
 		end
 	end
@@ -582,8 +597,8 @@ function CrabAnimator:update(dt: number)
 	-- Acomodarse: ya casi abajo, se mece un par de veces de costado y de adelante-atrás, cada vez menos.
 	local bt = self.buryT
 	if bt and bt > 1.2 and bt < 3.2 then
-		local k = (bt - 1.2) / 2
-		local decay = (1 - k) ^ 2
+		local settleK = (bt - 1.2) / 2
+		local decay = (1 - settleK) ^ 2
 		digRock += math.sin((bt - 1.2) * 7) * 0.05 * decay
 		settlePitch = math.sin((bt - 1.2) * 5 + 1) * 0.035 * decay
 	elseif self.unburyT and self.sink.x > 0.05 then

@@ -78,8 +78,8 @@ local SpeciesStats: { [string]: Stats } = {
 	},
 	-- Especie 3: acorazada, lenta y resistente; se entierra y queda intocable.
 	Hermitano = {
-		walk = 5,
-		sprint = 9,
+		walk = 3.5, -- lento: con 5 daba pasitos rápidos
+		sprint = 7,
 		jumpPower = 14,
 		jumpGravity = 0.8,
 		jumpForward = 3,

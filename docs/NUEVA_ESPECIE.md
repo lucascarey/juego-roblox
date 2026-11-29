@@ -258,3 +258,13 @@ Errores que ya se resolvieron y no hay que reintroducir:
 - Ida y vuelta sin editar: error máximo 0.00006 studs. No renombrar ni re-emparentar grupos (la
   animación busca las piezas por nombre).
 - `skin.bevel`: borde de luz arriba/izquierda y sombra abajo/derecha en cada cara (bloque tallado).
+
+## 16. Coletazo cargado y ajustes de marcha del Hermitaño
+- Coletazo (todas las especies con cola): mientras dura, la cola no se pone rígida por correr (le comía el
+  giro). Cargado: si `primary == "Coletazo"`, mantener clic izquierdo envía `CargaColetazo`; al soltar,
+  `Coletazo` con atributo `Carga` (0..1, lo mide el servidor, hasta 1 s). Animador: arranca desde la pose
+  cargada, ×(1+0.45c) de amplitud y ×(1+0.4c) de velocidad; combate: +60% daño, +25% alcance, y el
+  impacto se adelanta con la misma cuenta. Se suelta solo a los 2 s. Cargando, camina a la mitad.
+- Medido (Musgo adulto, ángulo de la punta de la cola): quieto 69°, moviéndose 65°, cargado 82°/79°.
+- Cangrejo: paso mínimo 0.2 s (más corto se veía temblor a 15–30 fps); si un pie quedó muy lejos y ya hay
+  3 patas en el aire, patina hacia su lugar (giro brusco sin levantar todas las patas).

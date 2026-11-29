@@ -63,6 +63,8 @@ function CreatureCombat.resolve(attacker: Model, kind: string, attackerName: str
 	local age = attacker:GetAttribute("Age") :: number? or 1
 	local scale = SpeciesStats.ageScale(age)
 	local bodyLen, tailLen = sizeOf(attacker)
+	-- Coletazo cargado (0..1): más alcance y más daño.
+	local charge = if kind == "Coletazo" then math.clamp(attacker:GetAttribute("Carga") :: number? or 0, 0, 1) else 0
 	local cf = root.CFrame
 	local hits = {}
 	local group = attacker:GetAttribute("Grupo")
@@ -76,8 +78,8 @@ function CreatureCombat.resolve(attacker: Model, kind: string, attackerName: str
 		local dist = flat.Magnitude
 		local hit = false
 		if kind == "Coletazo" then
-			-- Semicírculo detrás del animal (+Z es atrás), de radio medio cuerpo + cola.
-			hit = dist < bodyLen * 0.5 + tailLen and rel.Z >= 0
+			-- Semicírculo detrás del animal (+Z es atrás), de radio medio cuerpo + cola (cargado, más).
+			hit = dist < (bodyLen * 0.5 + tailLen) * (1 + 0.25 * charge) and rel.Z >= 0
 		elseif kind == "Cabezazo" or kind == "Mordisco" or kind == "Pinzazo" or kind == "Empujon" then
 			-- Adelante, cerca.
 			hit = rel.Z < 0 and dist < bodyLen * 0.9 and math.abs(rel.X) < bodyLen * 0.5
@@ -96,6 +98,7 @@ function CreatureCombat.resolve(attacker: Model, kind: string, attackerName: str
 					elseif stats.damage and stats.damage[kind] then stats.damage[kind]
 					else stats.damageHead) * scale
 				else 10
+			dmg *= 1 + 0.6 * charge
 			-- Caparazón: el que recibe el golpe puede tener armadura.
 			local tStats = SpeciesStats.get(t:GetAttribute("Species") :: string? or "")
 			dmg *= if tStats and tStats.armor then tStats.armor else 1
@@ -115,20 +118,27 @@ function CreatureCombat.attack(attacker: Model, kind: string, attackerName: stri
 	if not timing then
 		return nil
 	end
+	-- Coletazo cargado: la animación arranca desde la pose cargada y va más rápido (mismo cálculo que
+	-- el animador: k = 0.45 * carga + t * (1 + 0.4 * carga)).
+	local charge = if kind == "Coletazo" then math.clamp(attacker:GetAttribute("Carga") :: number? or 0, 0, 1) else 0
+	local speed = 1 + 0.4 * charge
+	local hitAt = math.max(0.05, (timing.hit - 0.45 * charge) / speed)
+	local total = (timing.total - 0.45 * charge) / speed
 	attacker:SetAttribute("Accion", kind)
 	attacker:SetAttribute("AccionId", (attacker:GetAttribute("AccionId") :: number? or 0) + 1)
 	local id = attacker:GetAttribute("AccionId")
-	task.delay(timing.hit, function()
+	task.delay(hitAt, function()
 		if attacker:GetAttribute("AccionId") == id then
 			CreatureCombat.resolve(attacker, kind, attackerName)
 		end
 	end)
-	task.delay(timing.total, function()
+	task.delay(total, function()
 		if attacker:GetAttribute("AccionId") == id and attacker:GetAttribute("Accion") == kind then
 			attacker:SetAttribute("Accion", nil)
+			attacker:SetAttribute("Carga", nil)
 		end
 	end)
-	return timing.total
+	return total
 end
 
 return CreatureCombat

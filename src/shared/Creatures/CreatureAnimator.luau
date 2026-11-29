@@ -902,7 +902,8 @@ function CreatureAnimator:_chains(dt: number)
 			if c.kind == "back" then
 				-- Corriendo la cola se estira recta hacia atrás y se pone más dura (inercia), pero sigue
 				-- llegando con retraso: el peso se sigue notando.
-				local run = math.max(self.gallop or 0, 0.6 * (self.trot or 0)) * (1 - rest)
+				-- Durante el coletazo no: la rigidez de correr le comía el giro y se veía chico en movimiento.
+				local run = math.max(self.gallop or 0, 0.6 * (self.trot or 0)) * (1 - rest) * (1 - self.whip)
 				sag -= (c.rest0[i] + 0.015 * i) * run
 				wave *= 1 - 0.6 * run
 				freq *= 1 + 0.6 * run
@@ -989,10 +990,25 @@ function CreatureAnimator:_action(dt: number): (number, ActionOut)
 	if self.whipTrail and name ~= "Coletazo" then
 		self.whipTrail.Enabled = false
 	end
-	if name == "Coletazo" then
-		-- Carga hacia un lado, látigo hacia el otro y vuelta. El lado alterna en cada golpe.
+	if name == "CargaColetazo" then
+		-- Coletazo cargado (mantener el clic): la cola se va hacia un costado y el cuerpo se tuerce al
+		-- revés juntando fuerza; cuanto más tiempo (hasta 1 s), más lejos. A tope tiembla un poco.
 		local side = if (id or 0) % 2 == 0 then 1 else -1
-		local k = a.t
+		self.chargeSide = side
+		local c = math.clamp(a.t / 1, 0, 1)
+		local amp = 1 + 0.45 * c
+		local s = smooth(math.clamp(a.t / 0.45, 0, 1))
+		local shake = math.sin(self.t * 32) * 0.03 * c * c
+		self.tailYaw, self.tailPitch = (0.9 * s * amp + shake) * side, -0.25 * s
+		self.whip = 1
+		out.bodyYaw, out.neckYaw = -0.12 * s * amp * side, 0.35 * s * side
+	elseif name == "Coletazo" then
+		-- Carga hacia un lado, látigo hacia el otro y vuelta. El lado alterna en cada golpe. Si viene de
+		-- cargarlo (atributo Carga 0..1), arranca desde la pose cargada, más amplio y más rápido.
+		local c = math.clamp(model:GetAttribute("Carga") :: number? or 0, 0, 1)
+		local side = if c > 0 and self.chargeSide then self.chargeSide else (if (id or 0) % 2 == 0 then 1 else -1)
+		local amp = 1 + 0.45 * c
+		local k = 0.45 * c + a.t * (1 + 0.4 * c)
 		local tail, body, neck, lift
 		if k < 0.45 then
 			local s = smooth(k / 0.45)
@@ -1006,12 +1022,13 @@ function CreatureAnimator:_action(dt: number): (number, ActionOut)
 		else
 			tail, body, neck, lift = 0, 0, 0, 0
 		end
-		self.tailYaw, self.tailPitch = tail * side, lift
+		self.tailYaw, self.tailPitch = tail * amp * side, lift
 		self.whip = if k < 1.5 then 1 else 0
 		if self.whipTrail then
 			self.whipTrail.Enabled = k > 0.4 and k < 0.85 -- solo el latigazo
+			self.whipTrail.Lifetime = 0.22 * (1 + c) -- cargado: estela más larga
 		end
-		out.bodyYaw, out.neckYaw = body * side, neck * side
+		out.bodyYaw, out.neckYaw = body * amp * side, neck * side
 	elseif name == "Cabezazo" then
 		-- Echa la cabeza atrás, embiste hacia adelante y abajo, y vuelve.
 		local k = a.t

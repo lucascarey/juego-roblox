@@ -164,7 +164,7 @@ end
 -- Nube de tierra baja y espesa alrededor de una criatura que se entierra o se desentierra: tapa el
 -- borde donde el cuerpo atraviesa el piso. Un anillo de emisores justo afuera del caparazón (en el
 -- centro el caparazón la taparía), con tierra oscura espesa y polvo, prendidos lo que dura la animación.
-local function groundCloud(pos: Vector3, radius: number, duration: number, dirt: Color3, dustColor: Color3)
+local function groundCloud(pos: Vector3, radius: number, duration: number, dirt: Color3)
 	local holder = Instance.new("Part")
 	holder.Name = "NubeTierra"
 	holder.Anchored = true
@@ -268,7 +268,7 @@ function CreatureFX.play(name: string, ev: Event)
 		local r = (ev :: any).radius or ev.size
 		local dur = (ev :: any).duration or 1.2
 		sound("excavar", ground, 0.6 * s, pitch * 0.85)
-		groundCloud(ground, r, dur, dirt, dustColor)
+		groundCloud(ground, r, dur, dirt)
 		for i = 1, 6 do
 			local a = i / 6 * 2 * math.pi + rng:NextNumber(-0.3, 0.3)
 			local edge = ground + Vector3.new(math.cos(a), 0, math.sin(a)) * r

@@ -189,6 +189,8 @@ type State = {
 	lookSent: Vector2,
 	lookAt: number,
 	crouch: boolean,
+	charging: boolean?, -- coletazo cargándose (clic izquierdo apretado)
+	chargeAt: number?,
 }
 local state: State? = nil
 
@@ -215,7 +217,7 @@ local function onCharacter(ch: Model)
 	}
 	gui.Enabled = true
 	-- Cada especie tiene sus ataques: la guía muestra los de esta.
-	guideDesc[4].Text = stats.primary
+	guideDesc[4].Text = if stats.primary == "Coletazo" then "Coletazo (mantené para cargarlo)" else stats.primary
 	guideDesc[5].Text = stats.secondary .. " (clic corto)"
 	guideDesc[7].Text = if stats.crouch then "Agazaparse (sigiloso, lento)" else "—"
 	-- Las que se entierran: Z es su único descanso.
@@ -289,7 +291,14 @@ UserInputService.InputBegan:Connect(function(io, processed)
 		input:FireServer("Accion", "Excavar")
 		s.lockedUntil = os.clock() + 2.5 -- quieta mientras excava
 	elseif io.UserInputType == Enum.UserInputType.MouseButton1 then
-		input:FireServer("Accion", s.stats.primary)
+		if s.stats.primary == "Coletazo" then
+			-- Mantener = cargar (hasta 1 s); se suelta al levantar el clic.
+			s.charging = true
+			s.chargeAt = os.clock()
+			input:FireServer("Accion", "CargaColetazo")
+		else
+			input:FireServer("Accion", s.stats.primary)
+		end
 	elseif io.UserInputType == Enum.UserInputType.MouseButton2 then
 		-- Se decide al soltar: clic corto = cabezazo, arrastrar = girar la cámara.
 		s.rightDown = os.clock()
@@ -299,6 +308,11 @@ end)
 
 UserInputService.InputEnded:Connect(function(io)
 	local s = state
+	if s and io.UserInputType == Enum.UserInputType.MouseButton1 and s.charging then
+		s.charging = nil
+		input:FireServer("Accion", "Coletazo")
+		return
+	end
 	if not s or io.UserInputType ~= Enum.UserInputType.MouseButton2 or not s.rightDown then
 		return
 	end
@@ -317,6 +331,11 @@ RunService.RenderStepped:Connect(function(dt)
 		return
 	end
 	local hum, stats = s.hum, s.stats
+	-- Carga a tope hace 1 s: lo suelta solo (que no quede trabado cargando si se pierde el clic).
+	if s.charging and os.clock() - (s.chargeAt or 0) > 2 then
+		s.charging = nil
+		input:FireServer("Accion", "Coletazo")
+	end
 	local posture = s.model:GetAttribute("Postura")
 	local moving = hum.MoveDirection.Magnitude > 0.1
 	-- Moverse estando acostada = levantarse.
@@ -339,6 +358,7 @@ RunService.RenderStepped:Connect(function(dt)
 	hum.WalkSpeed = if locked
 		then 0
 		else (if sprinting then stats.sprint elseif s.crouch then stats.crouch or stats.walk else stats.walk)
+			* (if s.charging then 0.5 else 1) -- cargando el coletazo va más lento
 			* SpeciesStats.speedScale(
 				s.model:GetAttribute("Age") :: number? or 1,
 				s.model:GetAttribute("Size") :: number?

@@ -722,9 +722,11 @@ def hermitano():
     # mano corta; la última falange está partida al medio a lo largo: la mitad de afuera (ClawJaw) fija y
     # la de adentro (ClawFinger) se abre y se cierra.
     limb(P, "Chest", (1.6, 0.1, -0.2), (
-        ("ClawA", (1.5, 1.9, 1.5), (0.8, 0.9, -1.9), dict(ramp="stone", skin=dict(moss=0.6, mossTop=True, cracks=0.15))),
-        ("ClawB", (1.35, 1.0, 1.35), (0.3, -0.8, -0.7), dict(ramp="stone", skin=skinM)),
-        ("ClawHand", (1.75, 1.4, 1.4), (-0.3, -1.6, -0.5), dict(ramp="stone", skin=skinM)),
+        # En L (dibujo de Lucas, 2026-11-29): el brazo baja hacia afuera y adelante, y el antebrazo con la
+        # mano vuelven en diagonal hacia adentro y abajo, con la pinza mirando al centro.
+        ("ClawA", (1.5, 1.9, 1.5), (0.45, -0.6, -0.45), dict(ramp="stone", skin=dict(moss=0.6, mossTop=True, cracks=0.15))),
+        ("ClawB", (1.35, 1.0, 1.35), (-0.75, -0.45, -0.35), dict(ramp="stone", skin=skinM)),
+        ("ClawHand", (1.75, 1.4, 1.4), (-0.8, -0.05, -0.45), dict(ramp="stone", skin=skinM)),
     ))
     for nm, x in (("ClawJaw", 0.45), ("ClawFinger", -0.45)):
         mirrored(part(nm, "ClawHand*", (0.8, 1.3, 1.2), (x, -0.7, 0), pivot=(0, 0.65, 0), ramp="stone",
