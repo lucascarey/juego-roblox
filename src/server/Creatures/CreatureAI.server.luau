@@ -313,8 +313,11 @@ local function think(b: Brain)
 
 	-- Preparar la conducta elegida.
 	local pos = b.root.Position
-	local sp =
-		SpeciesStats.speedScale(b.model:GetAttribute("Age") :: number? or 1, b.model:GetAttribute("Size") :: number?)
+	local sp = SpeciesStats.speedScale(
+		b.model:GetAttribute("Age") :: number? or 1,
+		b.model:GetAttribute("Size") :: number?,
+		b.model:GetAttribute("Species") :: string?
+	)
 	local walk, trot, sprint = b.stats.walk * sp, b.stats.walk * 1.4 * sp, b.stats.sprint * sp
 	if best == "Explorar" then
 		if not b.target or flat(b.target - pos).Magnitude < 2 then
@@ -397,7 +400,8 @@ local function updateNeeds(b: Brain, dt: number)
 			* 1.5
 			* SpeciesStats.speedScale(
 				b.model:GetAttribute("Age") :: number? or 1,
-				b.model:GetAttribute("Size") :: number?
+				b.model:GetAttribute("Size") :: number?,
+				b.model:GetAttribute("Species") :: string?
 			)
 	b.hunger = math.max(0, b.hunger - dt / (if running then 120 else 240))
 	if b.behavior == "Comer" then

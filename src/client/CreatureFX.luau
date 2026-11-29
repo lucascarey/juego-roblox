@@ -242,10 +242,8 @@ function CreatureFX.play(name: string, ev: Event)
 	if name == "Pisada" then
 		-- 0 caminando, 1 galopando: el polvo solo sale corriendo.
 		local fast = math.clamp(((ev.speed or 0) / ev.size - 2.5) / 2, 0, 1)
+		-- Sin polvo al correr (pedido de Lucas): las partículas atravesaban al personaje.
 		sound("paso", ground, (0.25 + 0.25 * fast) * (0.5 + 0.5 * s), pitch * 0.8)
-		if fast > 0.3 then
-			dust(ground, dustColor, s * 0.6, 2)
-		end
 	elseif name == "Caida" then
 		sound("caida", ground, 0.8 * s, pitch)
 		dust(ground, dustColor, s, 12, 85)
@@ -282,9 +280,7 @@ function CreatureFX.play(name: string, ev: Event)
 		sound("golpe", ev.pos, 0.55 * s, pitch)
 		dust(ev.pos, dustColor, s * 0.6, 3)
 	elseif name == "Frenada" then
-		sound("excavar", ground, 0.4 * s, pitch * 1.2)
-		dust(ground, dustColor, s, 10, 50)
-		chunks(ground, dirt, s, 5, ev.dir and (ev.dir + Vector3.new(0, 0.6, 0)).Unit, 30)
+		sound("excavar", ground, 0.4 * s, pitch * 1.2) -- frenada después de correr: solo el sonido
 	elseif name == "Resoplido" then
 		sound("resoplido", ev.pos, 0.3 * s, pitch)
 	elseif name == "RespiraDormida" then

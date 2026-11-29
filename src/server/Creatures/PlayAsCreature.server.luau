@@ -23,7 +23,6 @@ input.Parent = remotes
 
 local ACTIONS = { Excavar = 2.5, Saltar = 0.35 } -- las de ataque las maneja CreatureCombat
 local busyUntil: { [Player]: number } = {}
-local chargeStart: { [Player]: number } = {}
 
 local function becomeCreature(player: Player, speciesName: string, age: number, spawnAt: CFrame)
 	local def = (Species :: any)[speciesName]
@@ -142,30 +141,7 @@ input.OnServerEvent:Connect(function(player: Player, kind: unknown, value: unkno
 				model:SetAttribute("Accion", nil)
 			end
 		end
-	elseif kind == "Accion" and value == "CargaColetazo" then
-		-- Empieza a cargar el coletazo (solo si es su ataque del clic izquierdo). Se suelta con "Coletazo".
-		local stats = SpeciesStats.get(model:GetAttribute("Species") :: string? or "")
-		if not stats or stats.primary ~= "Coletazo" then
-			return
-		end
-		if model:GetAttribute("Postura") or os.clock() < (busyUntil[player] or 0) then
-			return
-		end
-		model:SetAttribute("Carga", nil)
-		model:SetAttribute("Accion", "CargaColetazo")
-		model:SetAttribute("AccionId", (model:GetAttribute("AccionId") :: number? or 0) + 1)
-		chargeStart[player] = os.clock()
 	elseif kind == "Accion" and type(value) == "string" then
-		if value == "Coletazo" then
-			-- Si venía cargando, la carga la mide el servidor (hasta 1 s); si no, coletazo normal.
-			local start = chargeStart[player]
-			chargeStart[player] = nil
-			local charging = model:GetAttribute("Accion") == "CargaColetazo"
-			model:SetAttribute("Carga", if charging and start then math.clamp(os.clock() - start, 0, 1) else nil)
-			if charging then
-				model:SetAttribute("Accion", nil)
-			end
-		end
 		if model:GetAttribute("Postura") or os.clock() < (busyUntil[player] or 0) then
 			return
 		end
@@ -189,7 +165,6 @@ end)
 
 Players.PlayerRemoving:Connect(function(p)
 	busyUntil[p] = nil
-	chargeStart[p] = nil
 end)
 
 -- La vida solo se recupera descansando (más rápido durmiendo).

@@ -28,6 +28,7 @@ export type Stats = {
 	burrow: boolean?, -- Z entierra en vez de acostarse/dormir; enterrada no recibe daño
 	armor: number?, -- fracción del daño que recibe (caparazón: < 1)
 	sizeRange: { number }?, -- tamaño individual al azar (cada adulto distinto)
+	youngSpeed: number?, -- velocidad de la cría respecto de la adulta (default 0.55)
 }
 
 local SpeciesStats: { [string]: Stats } = {
@@ -78,8 +79,8 @@ local SpeciesStats: { [string]: Stats } = {
 	},
 	-- Especie 3: acorazada, lenta y resistente; se entierra y queda intocable.
 	Hermitano = {
-		walk = 3.5, -- lento: con 5 daba pasitos rápidos
-		sprint = 7,
+		walk = 2.5, -- lento y pesado: pasos cortos y tranquilos
+		sprint = 5,
 		jumpPower = 14,
 		jumpGravity = 0.8,
 		jumpForward = 3,
@@ -101,6 +102,7 @@ local SpeciesStats: { [string]: Stats } = {
 		burrow = true,
 		armor = 0.6, -- el caparazón aguanta rasguños y golpes
 		sizeRange = { 0.5, 1.8 }, -- adultos de ~7 a ~25 studs (2 a 7 m)
+		youngSpeed = 0.35, -- la cría es muy chica: más lenta, pasos cortos y pesados
 	},
 }
 
@@ -113,8 +115,11 @@ end
 -- cambiar vida ni daño de las crías.
 -- size: tamaño individual (atributo Size). Los más grandes van algo más rápido (raíz cuadrada): con la
 -- velocidad igual para todos, los chicos movían las patas frenéticamente y no llegaban.
-local function speedScale(age: number, size: number?): number
-	return (0.55 + 0.45 * age) * math.sqrt(size or 1)
+-- species: con youngSpeed propio (Hermitaño) las crías van más lento, para que den pasos tranquilos.
+local function speedScale(age: number, size: number?, species: string?): number
+	local st = species and SpeciesStats[species]
+	local young = st and st.youngSpeed or 0.55
+	return (young + (1 - young) * age) * math.sqrt(size or 1)
 end
 
 -- Tamaño individual: al azar dentro del rango de la especie (1 si no tiene).

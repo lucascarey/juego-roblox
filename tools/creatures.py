@@ -721,10 +721,10 @@ def hermitano():
     # Pinzas (más cortas, pedido de Lucas): brazo hacia adelante, afuera y arriba, muñeca que baja y una
     # mano corta; la última falange está partida al medio a lo largo: la mitad de afuera (ClawJaw) fija y
     # la de adentro (ClawFinger) se abre y se cierra.
-    limb(P, "Chest", (1.6, 0.1, -0.2), (
+    limb(P, "Chest", (3.3, 0.1, 0.1), (  # hombros más separados: las pinzas no se tocan
         # En L (dibujo de Lucas, 2026-11-29): el brazo baja hacia afuera y adelante, y el antebrazo con la
         # mano vuelven en diagonal hacia adentro y abajo, con la pinza mirando al centro.
-        ("ClawA", (1.5, 1.9, 1.5), (0.45, -0.6, -0.45), dict(ramp="stone", skin=dict(moss=0.6, mossTop=True, cracks=0.15))),
+        ("ClawA", (1.5, 1.9, 1.5), (0.45, -0.6, -0.3), dict(ramp="stone", skin=dict(moss=0.6, mossTop=True, cracks=0.15))),
         ("ClawB", (1.35, 1.0, 1.35), (-0.75, -0.45, -0.35), dict(ramp="stone", skin=skinM)),
         ("ClawHand", (1.75, 1.4, 1.4), (-0.8, -0.05, -0.45), dict(ramp="stone", skin=skinM)),
     ))

@@ -268,3 +268,21 @@ Errores que ya se resolvieron y no hay que reintroducir:
 - Medido (Musgo adulto, ángulo de la punta de la cola): quieto 69°, moviéndose 65°, cargado 82°/79°.
 - Cangrejo: paso mínimo 0.2 s (más corto se veía temblor a 15–30 fps); si un pie quedó muy lejos y ya hay
   3 patas en el aire, patina hacia su lugar (giro brusco sin levantar todas las patas).
+
+## 17. Ronda 3 del Hermitaño (lo que NO funcionó y por qué)
+- Marcha "en onda" (1–2 patas en el aire, sin vecinas): con velocidades de juego no alcanza la capacidad
+  de pasos (6·v/zancada pasos por segundo) y los pies quedan atrás: se estiraban y se cruzaban. Se
+  volvió a trípodes alternados.
+- Arrastrar los pies hacia su lugar cuando no podían pisar: a Lucas se le veían las patas "bugeadas". Se
+  sacó. En su lugar, girando fuerte (>1.2 rad/s) los pies apoyados giran con el cuerpo hasta un 90%
+  (pivotea sobre ellos) y los pasos sueltos solo salen si hay menos de 3 patas en el aire.
+- Medido: caminar/girar/correr y vuelta de 180° en 0.8 s: nunca más de 3 patas en el aire.
+- Rodilla: el plano de cada pata gira como mucho 0.7 rad respecto de su abanico de reposo (si el pie se
+  iba muy adelante o atrás, la rodilla saltaba al otro lado y las patas parecían cruzarse).
+- `youngSpeed` por especie: cría del Hermitaño al 35% (con el 55% general iba casi a medio largo de
+  cuerpo por segundo y los pasos se veían frenéticos). Adulto: camina 2.5, corre 5.
+- Coletazo (todas las especies): un toque, cola derecha y horizontal (se descuenta la caída de reposo)
+  y casi sin inercia del cuerpo durante el golpe: quieto ~70–80°, moviéndose ~64°. Sin carga.
+- Sin partículas al correr ni al frenar (atravesaban al personaje).
+- Musgo: paso caminar→trote→galope suavizado (resorte 3 Hz). Medido pie delantero bajo el piso:
+  arrancando -0.28, frenando -0.27, galopando estable -0.6 studs (pendiente).

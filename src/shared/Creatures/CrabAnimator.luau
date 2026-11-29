@@ -80,12 +80,30 @@ end
 
 -- IK de dos tramos con el codo hacia arriba: dados cadera h, objetivo T y largos a, b, devuelve la
 -- posición de la rodilla.
-local function kneeUp(h: Vector3, T: Vector3, a: number, b: number, up: Vector3, fallbackOut: Vector3): Vector3
+local function kneeUp(
+	h: Vector3,
+	T: Vector3,
+	a: number,
+	b: number,
+	up: Vector3,
+	fallbackOut: Vector3,
+	maxTurn: number?
+): Vector3
 	local v = T - h
 	local y = v:Dot(up)
 	local hor = v - up * y
 	local r = hor.Magnitude
 	local out = if r > 1e-3 then hor / r else fallbackOut
+	if maxTurn then
+		-- El plano de la pata gira poco respecto de su abanico de reposo: si el pie se va mucho hacia
+		-- adelante o atrás, la rodilla no salta al otro lado (las patas se "cruzaban").
+		local ang = math.atan2(fallbackOut:Cross(out):Dot(up), fallbackOut:Dot(out))
+		local clamped = math.clamp(ang, -maxTurn, maxTurn)
+		if clamped ~= ang then
+			out = CFrame.fromAxisAngle(up, clamped):VectorToWorldSpace(fallbackOut)
+			r = math.max(hor:Dot(out), 0.05)
+		end
+	end
 	local D = math.clamp(v.Magnitude, math.abs(a - b) + 0.05, a + b - 0.02)
 	local phi = math.atan2(y, r)
 	local alpha = phi + math.acos(math.clamp((a * a + D * D - b * b) / (2 * a * D), -1, 1))
@@ -444,8 +462,20 @@ function CrabAnimator:update(dt: number)
 	-- girando, el paso se acorta en tiempo para que el pie no se quede atrás fuera del alcance.
 	-- Pasos más largos y lentos (con 0.12 eran rapiditos y a 15-30 fps se veían como un temblor).
 	local thresh = 0.15 * self.span
-	local baseDur = math.clamp(0.3 * math.sqrt(S), 0.2, 0.55)
-	local lift = 0.09 * self.span
+	local baseDur = math.clamp(0.32 * math.sqrt(S), 0.25, 0.55)
+	local lift = 0.07 * self.span -- arco bajo: pasos pesados
+
+	-- Giro brusco: los pies apoyados giran en parte con el cuerpo (pivotea sobre ellos, como un cangrejo
+	-- que se da vuelta arrastrando un poco las patas). Así no se acumula atraso y no levanta todas a la vez.
+	local turnFollow = math.clamp((math.abs(self.yawRate) - 1.2) / 1.5, 0, 0.9)
+	if turnFollow > 0 then
+		local pivotRot = CFrame.new(cf.Position) * CFrame.Angles(0, dyaw * turnFollow, 0) * CFrame.new(-cf.Position)
+		for _, leg in self.legs do
+			if leg.t >= 1 and leg.foot and leg.tuck <= 0 then
+				leg.foot = pivotRot:PointToWorldSpace(leg.foot)
+			end
+		end
+	end
 
 	-- Lugar de reposo de cada pie ahora y su velocidad (incluye el giro en el lugar).
 	local planted = { 0, 0 }
@@ -473,7 +503,7 @@ function CrabAnimator:update(dt: number)
 		end
 	end
 	-- Los dos trípodes tienen que alcanzar a dar su paso mientras el pie recorre ~1.8 umbrales.
-	local dur = math.clamp(0.6 * thresh / math.max(maxHV, 0.1), 0.2, baseDur) -- mínimo 0.2 s: más rápido se ve temblor; lo que falte, patina
+	local dur = math.clamp(0.6 * thresh / math.max(maxHV, 0.1), 0.22, baseDur) -- mínimo 0.22 s: más rápido se ve temblor
 	local function startStep(leg)
 		local hv = leg.homeVel * Vector3.new(1, 0, 1)
 		local hvm = hv.Magnitude
@@ -500,21 +530,17 @@ function CrabAnimator:update(dt: number)
 			end
 		end
 		for _, leg in self.legs do
-			if leg.urgent and leg.t >= 1 then
-				-- Giro brusco o frenada: un pie que quedó muy lejos da el paso solo si hay menos de 3 patas
-				-- en el aire; si no, se arrastra hacia su lugar (patina, sin levantar todas las patas).
+			-- Paso suelto de un pie muy atrasado: solo si hay menos de 3 patas en el aire y no está girando
+			-- fuerte (los pasos sueltos sumados a un trípode levantaban todas las patas).
+			if leg.urgent and leg.t >= 1 and turnFollow <= 0 then
 				local inAir = 0
-				for _, other in self.legs do
-					if other.t < 1 then
+				for _, o in self.legs do
+					if o.t < 1 then
 						inAir += 1
 					end
 				end
 				if inAir < 3 then
 					startStep(leg)
-				else
-					local slide = 1 - math.exp(-dt * 5)
-					local target = Vector3.new(leg.homeW.X, leg.foot.Y, leg.homeW.Z)
-					leg.foot = leg.foot:Lerp(target, slide)
 				end
 			end
 		end
@@ -631,7 +657,7 @@ function CrabAnimator:update(dt: number)
 		local hipJ = bodyCF * leg.A.C0
 		local ankleT = foot + UP * leg.c
 		local fallback = bodyCF:VectorToWorldSpace(leg.out)
-		local knee = kneeUp(hipJ.Position, ankleT, leg.a, leg.b, up, fallback)
+		local knee = kneeUp(hipJ.Position, ankleT, leg.a, leg.b, up, fallback, 0.7)
 		local femur = aim(leg.A, hipJ, knee - hipJ.Position)
 		local kneeJ = femur * leg.B.C0
 		local tibia = aim(leg.B, kneeJ, ankleT - kneeJ.Position)
@@ -646,7 +672,7 @@ function CrabAnimator:update(dt: number)
 		local fingerOpen = 0.08 + 0.05 * math.sin(t * 0.7 + i)
 		local raise = math.clamp(speed / (3 * S), 0, 1) * 0.5 * S
 		wrist += Vector3.new(0, raise, 0)
-		tip += Vector3.new(0, raise * 1.6, -raise * 0.4)
+		tip += Vector3.new(0, raise * 1.2, raise * 0.2) -- levanta la pinza sin estirarla hacia adelante
 		local sideSign = if claw.left then -1 else 1
 		if eating then
 			-- Turnándose: una pinza baja al piso adelante, agarra y la lleva a la boca.

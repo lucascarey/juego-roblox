@@ -475,6 +475,13 @@ function CreatureAnimator:_locomotion(dt: number)
 		trot = math.clamp((s / L - 1.1) / 0.9, 0, 1)
 		gallop = math.clamp((s / L - 3.6) / 0.9, 0, 1)
 	end
+	-- Suave al pasar de caminar a trotar y a galopar: el cambio de un cuadro al otro desfasaba las patas de
+	-- golpe y las delanteras se clipeaban al empezar o dejar de correr.
+	self.trotW = self.trotW or newSpring()
+	self.gallopW = self.gallopW or newSpring()
+	step(self.trotW, trot, 3, 1, dt)
+	step(self.gallopW, gallop, 3, 1, dt)
+	trot, gallop = math.clamp(self.trotW.x, 0, 1), math.clamp(self.gallopW.x, 0, 1)
 	self.gallop = gallop
 	-- Zancada: trotando y corriendo las patas barren más (más ángulo = pasos más largos y menos
 	-- frecuentes, sin patinar porque el avance por ciclo sale de la misma amplitud).
@@ -837,8 +844,10 @@ function CreatureAnimator:_chains(dt: number)
 				a.x += d.Z / r - rx
 				b.x += -d.X / r - rz
 			else
-				a.x += d.Y / r - rx
-				b.x += -d.X / r - ry
+				-- Durante el coletazo casi sin inercia: así barre siempre la misma zona, quieta o moviéndose.
+				local k = 1 - 0.8 * self.whip
+				a.x += (d.Y / r - rx) * k
+				b.x += (-d.X / r - ry) * k
 			end
 			-- Cada pieza tiende a alinearse con la anterior; la cola además ondula suave.
 			local pose = self.pose
@@ -907,8 +916,10 @@ function CreatureAnimator:_chains(dt: number)
 				sag -= (c.rest0[i] + 0.015 * i) * run
 				wave *= 1 - 0.6 * run
 				freq *= 1 + 0.6 * run
-				-- Coletazo: se mueve la base y el resto sigue con retraso (efecto látigo).
+				-- Coletazo: se mueve la base y el resto sigue con retraso (efecto látigo), con la cola
+				-- derecha y horizontal (paralela al suelo): ahí es donde pega.
 				freq *= 1 + 2.2 * self.whip
+				sag -= (c.rest0[i] + 0.015 * i) * self.whip
 				if i == 1 then
 					wave += self.tailYaw
 					sag += self.tailPitch
@@ -990,25 +1001,10 @@ function CreatureAnimator:_action(dt: number): (number, ActionOut)
 	if self.whipTrail and name ~= "Coletazo" then
 		self.whipTrail.Enabled = false
 	end
-	if name == "CargaColetazo" then
-		-- Coletazo cargado (mantener el clic): la cola se va hacia un costado y el cuerpo se tuerce al
-		-- revés juntando fuerza; cuanto más tiempo (hasta 1 s), más lejos. A tope tiembla un poco.
+	if name == "Coletazo" then
+		-- Carga hacia un lado, látigo hacia el otro y vuelta. El lado alterna en cada golpe.
 		local side = if (id or 0) % 2 == 0 then 1 else -1
-		self.chargeSide = side
-		local c = math.clamp(a.t / 1, 0, 1)
-		local amp = 1 + 0.45 * c
-		local s = smooth(math.clamp(a.t / 0.45, 0, 1))
-		local shake = math.sin(self.t * 32) * 0.03 * c * c
-		self.tailYaw, self.tailPitch = (0.9 * s * amp + shake) * side, -0.25 * s
-		self.whip = 1
-		out.bodyYaw, out.neckYaw = -0.12 * s * amp * side, 0.35 * s * side
-	elseif name == "Coletazo" then
-		-- Carga hacia un lado, látigo hacia el otro y vuelta. El lado alterna en cada golpe. Si viene de
-		-- cargarlo (atributo Carga 0..1), arranca desde la pose cargada, más amplio y más rápido.
-		local c = math.clamp(model:GetAttribute("Carga") :: number? or 0, 0, 1)
-		local side = if c > 0 and self.chargeSide then self.chargeSide else (if (id or 0) % 2 == 0 then 1 else -1)
-		local amp = 1 + 0.45 * c
-		local k = 0.45 * c + a.t * (1 + 0.4 * c)
+		local k = a.t
 		local tail, body, neck, lift
 		if k < 0.45 then
 			local s = smooth(k / 0.45)
@@ -1022,13 +1018,13 @@ function CreatureAnimator:_action(dt: number): (number, ActionOut)
 		else
 			tail, body, neck, lift = 0, 0, 0, 0
 		end
-		self.tailYaw, self.tailPitch = tail * amp * side, lift
+		-- Horizontal: la cola no sube ni baja en el golpe (lift solo en la vuelta, casi nada).
+		self.tailYaw, self.tailPitch = tail * side, lift * 0.2
 		self.whip = if k < 1.5 then 1 else 0
 		if self.whipTrail then
 			self.whipTrail.Enabled = k > 0.4 and k < 0.85 -- solo el latigazo
-			self.whipTrail.Lifetime = 0.22 * (1 + c) -- cargado: estela más larga
 		end
-		out.bodyYaw, out.neckYaw = body * amp * side, neck * side
+		out.bodyYaw, out.neckYaw = body * side, neck * side
 	elseif name == "Cabezazo" then
 		-- Echa la cabeza atrás, embiste hacia adelante y abajo, y vuelve.
 		local k = a.t
