@@ -326,3 +326,8 @@ Errores que ya se resolvieron y no hay que reintroducir:
 - `CrabAnimator`: la punta de la mano nunca baja de (largo de las pinzas + 0.2·S) sobre el piso (rayo por
   cuadro); enterrándose no se aplica. En el empujón la mano baja menos (-0.2·S).
 - Cuidado con `sed` sobre `Textures.luau`: `Hermitano = ` también matchea `HuevoHermitano = `.
+- **Bug (todas las de cuello)**: mirar a los costados giraba cada tramo alrededor de su propio eje Y; con el
+  cuello inclinado (Musgo 38°, Vigía casi vertical) la cabeza se ladeaba hasta 34°. Ahora cada tramo gira
+  alrededor de la vertical del mundo vista desde su articulación (calculada en vivo, con el cuerpo y los
+  tramos anteriores ya puestos). Medido con la cámara a 40° y 70°: la cabeza se ladea lo mismo que el
+  cuerpo (±1.4°), nada más.

@@ -1391,7 +1391,11 @@ function CreatureAnimator:update(dt: number)
 		for i, motor in self.neck do
 			local w = weights[i] or 0
 			local eatW = if i == 1 then 0.8 elseif i < n then 0.2 / (n - 2) else 0
-			motor.Transform = CFrame.Angles(pitch * w + (fold[i] or 0) + eatNeck * eatW, yaw * w, 0)
+			local px = pitch * w + (fold[i] or 0) + eatNeck * eatW
+			-- Gira a los costados alrededor de la vertical del mundo vista desde esta articulación (ya con el
+			-- cuerpo inclinado y los tramos anteriores puestos): con el eje propio del tramo la cabeza se ladeaba.
+			local up = ((motor.Part0 :: BasePart).CFrame * motor.C0):VectorToObjectSpace(Vector3.yAxis)
+			motor.Transform = CFrame.fromAxisAngle(up, yaw * w) * CFrame.Angles(px, 0, 0)
 		end
 		-- Acostándose o durmiendo, la cabeza bajaba antes que el cuerpo y atravesaba el piso en la
 		-- transición: si la cabeza (o los pétalos) quedan bajo el suelo, el cuello la levanta lo justo.
