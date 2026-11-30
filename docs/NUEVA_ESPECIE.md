@@ -331,3 +331,7 @@ Errores que ya se resolvieron y no hay que reintroducir:
   alrededor de la vertical del mundo vista desde su articulación (calculada en vivo, con el cuerpo y los
   tramos anteriores ya puestos). Medido con la cámara a 40° y 70°: la cabeza se ladea lo mismo que el
   cuerpo (±1.4°), nada más.
+- Vigía sin cabeza, ojos ni boca (pedido de Lucas): la "cabeza" es un cuerno que cruza de lado a lado, recto
+  de frente y curvado hacia atrás visto desde arriba. La pieza del centro sigue llamándose `Head` (la
+  animación la busca así) y los brazos del cuerno son `LobeA/B/C`. Comiendo baja el cuello más (-3.05) para
+  que el cuerno llegue al pasto: lo más bajo queda a 0.35 del piso.

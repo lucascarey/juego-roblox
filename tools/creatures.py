@@ -790,18 +790,18 @@ def vigia():
                       rot=(r, 0, 0), skin=neck, baby=(1, 1, 0.55)))
         prev, plen = f"Neck{i}", ln
     # Cabeza horizontal, la nariz apenas hacia abajo; el cuello entra por atrás y abajo.
-    P.append(part("Head", "Neck4", (2, 1.6, 2.2), (0, 0, -0.95), pivot=(0, -0.45, 0.75), rot=(-92, 0, 0),
-                  skin=dict(belly=0.3, mossTop=True), baby=1.6))
-    P.append(part("Snout", "Head", (1.3, 1.0, 1.1), (0, -0.25, -1.1), pivot=(0, 0, 0.45), ramp="belly", baby=1.4))
-    P.append(part("Mouth", "Snout", (0.6, 0.1, 0.1), (0, -0.25, -0.56), ramp="dark", flat=True, baby=1.4))
-    mirrored(part("Eye", "Head", (0.3, 0.3, 0.1), (0.62, 0.3, -1.12), ramp="eye", flat=True, baby=1.5), P)
-    # Lóbulos en T: dos tramos planos hacia los costados, que se afinan y van apenas hacia atrás y arriba.
-    limb(P, "Head", (0.95, 0.3, 0.25), (
-        ("LobeA", (0.85, 2.0, 1.3), (1, 0.05, 0.1), None),
-        ("LobeB", (0.55, 1.9, 0.9), (1, 0.12, 0.22), None),
+    # Sin cabeza, ojos ni boca (pedido de Lucas, 2026-11-29): la "cabeza" es un solo cuerno que cruza de lado a
+    # lado, recto visto de frente y curvado hacia atrás visto desde arriba, como un paréntesis. La pieza del
+    # centro se sigue llamando Head (la animación la busca por ese nombre).
+    P.append(part("Head", "Neck4", (1.6, 0.9, 1.3), (0, 0, -0.95), pivot=(0, -0.45, 0), rot=(-92, 0, 0),
+                  ramp="moss", baby=1.4))
+    limb(P, "Head", (0.8, 0, 0), (
+        ("LobeA", (0.8, 1.9, 1.0), (1, 0, 0.12), None),
+        ("LobeB", (0.65, 1.7, 0.85), (1, 0, 0.5), None),
+        ("LobeC", (0.5, 1.3, 0.65), (0.55, 0, 1), None),
     ), ramp="moss", baby=0.6)
     # Antenas: dos tramos finos casi verticales, apenas abiertos, con la bolita azul en la punta.
-    mirrored(part("Ant1", "Head", (0.3, 1.6, 0.3), (0.45, 0.8, 0.1), pivot=(0, -0.8, 0), rot=(-5, 0, -8), ramp="body", pattern="solid", baby=0.8), P)
+    mirrored(part("Ant1", "Head", (0.3, 1.6, 0.3), (0.45, 0.45, 0.1), pivot=(0, -0.8, 0), rot=(-5, 0, -8), ramp="body", pattern="solid", baby=0.8), P)
     mirrored(part("Ant2", "Ant1*", (0.25, 1.5, 0.25), (0, 0.8, 0), pivot=(0, -0.75, 0), rot=(0, 0, -6), ramp="body", pattern="solid", baby=0.8), P)
     mirrored(part("AntBall", "Ant2*", (0.6, 0.6, 0.6), (0, 0.85, 0), ramp="moss", pattern="solid", baby=1.0), P)
     # Patas largas y finas. Delanteras rectas (6.4 studs) bajo el pecho.

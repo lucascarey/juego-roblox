@@ -1358,7 +1358,7 @@ function CreatureAnimator:update(dt: number)
 		-- Cuello largo: baja el cuello casi recto girando desde la base (repartido en todos los tramos se
 		-- enroscaba hacia adelante y la cabeza quedaba a 4 studs del pasto).
 		-- El mazazo también gira desde la base: el cuello va recto como un mango y la cabeza es la maza.
-		local eatNeck = if long then eat * (-2.65 + chew) + act.neckPitch else 0
+		local eatNeck = if long then eat * (-3.05 + chew) + act.neckPitch else 0
 		if long then
 			pitch -= act.neckPitch
 		end
