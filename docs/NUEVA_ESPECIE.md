@@ -360,3 +360,23 @@ Errores que ya se resolvieron y no hay que reintroducir:
   corral tiene una pared invisible de 40 studs (`ParedCerco`, CanQuery false para que los rayos de
   pisada no la vean). La IA mira obstáculos a la altura del travesaño (2.25), no a 1 stud (pasaba
   entre los postes y atravesaba el cerco).
+
+## 21. Correcciones del 30/11 (2)
+- **Patinaje al girar**: girando (más de ~0.4 rad/s) el pie apoyado queda fijo en el mundo desde que toca
+  hasta que despega (`stPlant`, IK como el de quieta). En línea recta no se fija: la cadencia ya no patina y
+  fijarlo daba tirones. Ojo: las piezas todavía están donde las dejó el cuadro anterior, así que la cadera
+  se adelanta lo que se movió la criatura (`advance`); sin eso el pie "fijo" se movía a la velocidad del
+  cuerpo. Medido en prueba controlada (girando 1.5 rad/s): Grieta 3.5 → 1.0 studs/s, Musgo 4.2 → 2.1.
+- **Medir sin trampas**: las criaturas lejos de la cámara no se animan (quedan congeladas): para medir,
+  acercar al jugador. Prueba controlada = sacar la IA y mover la Root desde el cliente (recto y girando).
+- `restPose = "Sentada"` (stats): descansa y duerme sentada como un caballo. Se calcula al crear: delanteras
+  estiradas e inclinadas 46°, anca a 1.6 + medio cuerpo del piso, cuerpo levantado ~59° adelante (gira
+  alrededor del anca). Las patas van con IK a su lugar de sentada (las traseras plegadas con el pie un poco
+  adelante de la cadera), pasando de donde estaban a ese lugar con el mismo resorte lento (~2 s, sin
+  saltos). Durmiendo sentada: cuello un poco abajo y la cabeza colgando; no se recuesta de costado.
+- Colas de crin: sin inercia de "barba" (se acumulaba tramo a tramo y al correr la cola se enroscaba por
+  arriba hacia adelante: los bulbos quedaban 2.7 studs DELANTE del anca). Corriendo se estiran hacia atrás
+  deshaciendo su curva de reposo (bulbos de 5.5 a 7.2 studs detrás); se mecen con onda propia y se abren
+  al girar; si tocan el piso se levantan; sentada, la primera compensa la inclinación del anca.
+- Hermitaño: hombros en x 2.9 y todo el brazo girado 20° hacia adelante alrededor del hombro (en
+  `creatures.py`, `fwd20` rota cada dirección del `limb`).

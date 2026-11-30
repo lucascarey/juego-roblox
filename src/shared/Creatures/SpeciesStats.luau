@@ -29,6 +29,7 @@ export type Stats = {
 	armor: number?, -- fracción del daño que recibe (caparazón: < 1)
 	sizeRange: { number }?, -- tamaño individual al azar (cada adulto distinto)
 	youngSpeed: number?, -- velocidad de la cría respecto de la adulta (default 0.55)
+	restPose: string?, -- "Sentada": descansa y duerme sentada sobre las ancas (Vigía) en vez de acostarse
 }
 
 local SpeciesStats: { [string]: Stats } = {
@@ -126,6 +127,7 @@ local SpeciesStats: { [string]: Stats } = {
 		primary = "Mazazo",
 		secondary = "Pisoton",
 		frontAttack = "Mazazo",
+		restPose = "Sentada", -- como un caballo sentado (foto de Lucas, 2026-11-30)
 	},
 }
 

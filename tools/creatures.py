@@ -724,10 +724,16 @@ def hermitano():
     # Pinzas (dibujo de Lucas, 2026-11-30): desde el hombro, debajo del frente, la primera falange baja un poco
     # hacia afuera; después la pinza, que es lo más grande del brazo, vuelve hacia adentro y abajo y se parte
     # en dos en la punta. Todo hacia abajo (nada hacia adelante) y sin tocar el piso.
-    limb(P, "Chest", (2.2, -0.2, -0.3), (
-        ("ClawA", (0.9, 0.9, 0.9), (0.35, -1, -0.1), dict(ramp="stone", skin=dict(moss=0.6, mossTop=True, cracks=0.15))),
-        ("ClawB", (0.8, 0.45, 0.8), (0.1, -1, 0), dict(ramp="stone", skin=skinM)),
-        ("ClawHand", (1.3, 1.2, 1.2), (-1, -0.2, -0.1), dict(ramp="stone", skin=skinM)),
+    # Ronda 2 (Lucas, 2026-11-30): hombros más separados y todo el brazo girado 20° hacia adelante alrededor
+    # del hombro (el hombro queda fijo).
+    def fwd20(d):
+        c, sn = math.cos(math.radians(20)), math.sin(math.radians(20))
+        return (d[0], d[1] * c - d[2] * sn, d[1] * sn + d[2] * c)  # abajo -> abajo y adelante (-Z)
+
+    limb(P, "Chest", (2.9, -0.2, -0.3), (
+        ("ClawA", (0.9, 0.9, 0.9), fwd20((0.35, -1, -0.1)), dict(ramp="stone", skin=dict(moss=0.6, mossTop=True, cracks=0.15))),
+        ("ClawB", (0.8, 0.45, 0.8), fwd20((0.1, -1, 0)), dict(ramp="stone", skin=skinM)),
+        ("ClawHand", (1.3, 1.2, 1.2), fwd20((-1, -0.2, -0.1)), dict(ramp="stone", skin=skinM)),
     ))
     for nm, x in (("ClawJaw", 0.32), ("ClawFinger", -0.32)):
         mirrored(part(nm, "ClawHand*", (0.6, 0.7, 1.0), (x, -0.5, 0), pivot=(0, 0.35, 0), ramp="stone",
