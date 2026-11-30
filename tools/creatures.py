@@ -721,19 +721,18 @@ def hermitano():
     # Pinzas (más cortas, pedido de Lucas): brazo hacia adelante, afuera y arriba, muñeca que baja y una
     # mano corta; la última falange está partida al medio a lo largo: la mitad de afuera (ClawJaw) fija y
     # la de adentro (ClawFinger) se abre y se cierra.
-    limb(P, "Chest", (3.3, 0.1, 0.1), (  # hombros más separados: las pinzas no se tocan
-        # En L (dibujo de Lucas, 2026-11-29): el brazo baja hacia afuera y adelante, y el antebrazo con la
-        # mano vuelven en diagonal hacia adentro y abajo, con la pinza mirando al centro.
-        # En L (pedido de Lucas, 2026-11-29): brazo hacia afuera, adelante y arriba; antebrazo y mano bajan
-        # en diagonal casi perpendiculares al piso, sin tocarlo. Más chicas que antes.
-        ("ClawA", (1.1, 1.4, 1.1), (0.5, 0.5, -0.5), dict(ramp="stone", skin=dict(moss=0.6, mossTop=True, cracks=0.15))),
-        ("ClawB", (1.0, 1.1, 1.0), (0.05, -1, -0.45), dict(ramp="stone", skin=skinM)),
-        ("ClawHand", (1.2, 1.0, 1.0), (0, -1, -0.6), dict(ramp="stone", skin=skinM)),
+    # Pinzas (dibujo de Lucas, 2026-11-30): desde el hombro, debajo del frente, la primera falange baja un poco
+    # hacia afuera; después la pinza, que es lo más grande del brazo, vuelve hacia adentro y abajo y se parte
+    # en dos en la punta. Todo hacia abajo (nada hacia adelante) y sin tocar el piso.
+    limb(P, "Chest", (2.2, -0.2, -0.3), (
+        ("ClawA", (0.9, 0.9, 0.9), (0.35, -1, -0.1), dict(ramp="stone", skin=dict(moss=0.6, mossTop=True, cracks=0.15))),
+        ("ClawB", (0.8, 0.45, 0.8), (0.1, -1, 0), dict(ramp="stone", skin=skinM)),
+        ("ClawHand", (1.3, 1.2, 1.2), (-1, -0.2, -0.1), dict(ramp="stone", skin=skinM)),
     ))
-    for nm, x in (("ClawJaw", 0.3), ("ClawFinger", -0.3)):
-        mirrored(part(nm, "ClawHand*", (0.55, 0.8, 0.8), (x, -0.5, 0), pivot=(0, 0.4, 0), ramp="stone",
+    for nm, x in (("ClawJaw", 0.32), ("ClawFinger", -0.32)):
+        mirrored(part(nm, "ClawHand*", (0.6, 0.7, 1.0), (x, -0.5, 0), pivot=(0, 0.35, 0), ramp="stone",
                       skin=dict(belly=0.4, cracks=0.2)), P)
-        mirrored(part(f"{nm}Tip", f"{nm}*", (0.4, 0.3, 0.6), (0, -0.4, 0), pivot=(0, 0.15, 0), ramp="dark", pattern="solid"), P)
+        mirrored(part(f"{nm}Tip", f"{nm}*", (0.45, 0.3, 0.8), (0, -0.35, 0), pivot=(0, 0.15, 0), ramp="dark", pattern="solid"), P)
     return {
         "name": "Hermitano",
         "seed": 31,
@@ -793,13 +792,14 @@ def vigia():
     # Sin cabeza, ojos ni boca (pedido de Lucas, 2026-11-29): la "cabeza" es un solo cuerno que cruza de lado a
     # lado, recto visto de frente y curvado hacia atrás visto desde arriba, como un paréntesis. La pieza del
     # centro se sigue llamando Head (la animación la busca por ese nombre).
+    # El cuerno es lo primero que le crece: en la cría y la joven es más grande respecto del cuerpo.
     P.append(part("Head", "Neck4", (1.6, 0.9, 1.3), (0, 0, -0.95), pivot=(0, -0.45, 0), rot=(-92, 0, 0),
-                  ramp="moss", baby=1.4))
+                  ramp="moss", baby=2.0))
     limb(P, "Head", (0.8, 0, 0), (
         ("LobeA", (0.8, 1.9, 1.0), (1, 0, 0.12), None),
         ("LobeB", (0.65, 1.7, 0.85), (1, 0, 0.5), None),
         ("LobeC", (0.5, 1.3, 0.65), (0.55, 0, 1), None),
-    ), ramp="moss", baby=0.6)
+    ), ramp="moss", baby=2.0)
     # Antenas: dos tramos finos casi verticales, apenas abiertos, con la bolita azul en la punta.
     mirrored(part("Ant1", "Head", (0.3, 1.6, 0.3), (0.45, 0.45, 0.1), pivot=(0, -0.8, 0), rot=(-5, 0, -8), ramp="body", pattern="solid", baby=0.8), P)
     mirrored(part("Ant2", "Ant1*", (0.25, 1.5, 0.25), (0, 0.8, 0), pivot=(0, -0.75, 0), rot=(0, 0, -6), ramp="body", pattern="solid", baby=0.8), P)
@@ -823,12 +823,17 @@ def vigia():
                       ramp="moss", pattern="solid", baby=0.5))
         P.append(part(f"SpikeTip{i}", f"Spike{i}", (0.25, 0.35, 0.25), (0, 0.22, 0), pivot=(0, -0.17, 0),
                       rot=(8, 0, 0), ramp="moss", pattern="solid", baby=0.5))
-    # Cola corta: un tallo que sube y el abanico redondo (bloques en cruz para que se vea redondo).
-    P.append(part("Tail1", "Rear", (1.3, 1.2, 1.2), (0, 0.9, 1.75), pivot=(0, 0, -0.6), rot=(-20, 0, 0), skin=dict(moss=0.3), baby=(1, 1, 0.6)))
-    # Abanico ancho hacia atrás, casi a la altura del lomo (como en la planilla), redondeado con cruces.
-    P.append(part("Tail2", "Tail1", (2.2, 2.4, 2.8), (0, 0, 0.6), pivot=(0, -0.3, -1.3), rot=(14, 0, 0), skin=dict(moss=0.25, mossTop=True), baby=(1, 1, 0.6)))
-    P.append(part("TailFanA", "Tail2", (2.8, 1.6, 2.2), (0, 0, 0.2), skin=dict(moss=0.25, mossTop=True), baby=(1, 1, 0.6)))
-    P.append(part("TailFanB", "Tail2", (1.6, 3.0, 2.2), (0, 0, 0.2), skin=dict(moss=0.25, mossTop=True), baby=(1, 1, 0.6)))
+    # Cuatro colas de crin (pedido de Lucas, 2026-11-30): hilos apenas más finos que las antenas que salen
+    # juntos de arriba de la cadera, suben y caen como la cola de un caballo árabe, con un bulbito azul en la
+    # punta. Cada una un poco abierta y de largo distinto; la animación las mece (Cola<k>_<i>).
+    for k, (x, yaw, ln) in enumerate(((-0.3, 22, 1.15), (-0.1, 8, 1.3), (0.1, -8, 1.25), (0.3, -22, 1.1)), 1):
+        prev = "Rear"
+        for i, rx in enumerate((-60, 30, 40, 35, 25), 1):
+            joint = (x, 1.75, 1.4) if i == 1 else (0, 0, ln / 2)
+            P.append(part(f"Cola{k}_{i}", prev, (0.2, 0.2, ln), joint, pivot=(0, 0, -ln / 2),
+                          rot=(rx, yaw if i == 1 else 0, 0), ramp="body", pattern="solid", baby=(1, 1, 0.6)))
+            prev = f"Cola{k}_{i}"
+        P.append(part(f"Cola{k}Bulbo", prev, (0.4, 0.4, 0.4), (0, 0, ln / 2 + 0.1), ramp="moss", pattern="solid"))
     return {"name": "Vigia", "seed": 41, "babySize": 0.3, "ramps": VIGIA_RAMPS,
             "solids": {"eye": (24, 18, 32)}, "parts": P}
 

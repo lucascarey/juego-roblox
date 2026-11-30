@@ -335,3 +335,28 @@ Errores que ya se resolvieron y no hay que reintroducir:
   de frente y curvado hacia atrás visto desde arriba. La pieza del centro sigue llamándose `Head` (la
   animación la busca así) y los brazos del cuerno son `LobeA/B/C`. Comiendo baja el cuello más (-3.05) para
   que el cuerno llegue al pasto: lo más bajo queda a 0.35 del piso.
+
+## 20. Correcciones del 30/11 (aplican a todas las especies)
+- **Bug grave (pinzas del Hermitaño)**: el hombro se calculaba como `bodyCF * ClawA.C0`, pero `ClawA`
+  cuelga del pecho, no del anca: quedaba ~3 studs atrás y el IK tiraba el brazo hacia adelante (por eso
+  nunca salían como el dibujo). Ahora el hombro sale de `ClawA.Part0.CFrame * C0` y el codo dobla hacia
+  el lado del reposo (`pole`), no "hacia arriba". Forma nueva: primera falange baja un poco hacia afuera,
+  la pinza (lo más grande) vuelve hacia adentro y abajo y se parte en dos en la punta.
+- Pinzas contra el piso: se controlan tres puntos (muñeca, punta de la mano y punta de las pinzas
+  siguiendo la dirección de la mano) con medio grosor de la mano; si alguno queda abajo, sube la mano. En
+  el empujón la mano se recoge sin cambiar de forma (apuntándola atrás las pinzas giraban y se clavaban).
+  Medido: -0.04 a +0.34 (comer toca apenas el piso: -0.19, agarra la comida).
+- **Pasos (cuadrúpedas)**: en el vuelo la pata se acorta con IK (el pie sube derecho bajo la cadera) en
+  vez de solo doblar la rodilla, y el vaivén adelante-atrás es 22% menor. Vigía: el pie trasero se iba
+  0.60-0.75 largos de pata hacia atrás; ahora 0.38-0.48.
+- **Giros bruscos**: el jugador gira el cuerpo con retraso (el Humanoid se da vuelta de golpe) y en todas
+  el pecho (+45% de lo que falta girar) y la cabeza (+50%) van primero. Medido en una vuelta de 180°: el
+  pecho va 40° adelante del anca y el cuerpo termina de girar en ~0.6 s.
+- Vigía: galope con el cuello que bombea con cada tranco; 4 colas de crin (`Cola<k>_<i>`, cadenas
+  colgantes con fase propia) que salen de arriba de la cadera, suben y caen como un caballo árabe; el
+  cuerno es lo primero que crece (babyScale 2.0: en la cría mide 5 veces el ancho del cuerpo).
+- **Cercos**: la caja de colisión de una criatura jugable está a la altura del cuerpo y las patas no
+  chocan: la Vigía pasaba por arriba del cerco y las chicas se trababan en los travesaños. Cada lado del
+  corral tiene una pared invisible de 40 studs (`ParedCerco`, CanQuery false para que los rayos de
+  pisada no la vean). La IA mira obstáculos a la altura del travesaño (2.25), no a 1 stud (pasaba
+  entre los postes y atravesaba el cerco).

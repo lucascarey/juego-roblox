@@ -360,6 +360,22 @@ function CreatureAnimator.new(model: Model)
 			table.insert(self.chains, c)
 		end
 	end
+	-- Colas de crin (Vigía): varias colas finas que salen juntas de arriba de la cadera, suben y caen como
+	-- la cola de un caballo árabe; se mecen como la barba (cadena colgante), cada una con su fase.
+	for k = 1, 6 do
+		local chain = {}
+		for i = 1, 6 do
+			local mt = m["Cola" .. k .. "_" .. i]
+			if mt then
+				table.insert(chain, mt)
+			end
+		end
+		local c = newChain(chain, "down", { 2.0, 2.4, 2.8, 3.2 }, 0.3)
+		if c then
+			c.phase = k * 1.3
+			table.insert(self.chains, c)
+		end
+	end
 	-- Púas articuladas del lomo: tambalean como las antenas pero más duras (más frecuencia y freno).
 	for i = 1, 12 do
 		local c = m["Spike" .. i] and newChain({ m["Spike" .. i], m["SpikeTip" .. i] } :: any, "spike", { 6, 7 }, 0.5)
@@ -524,6 +540,11 @@ function CreatureAnimator:_locomotion(dt: number)
 	local ageK = math.clamp(model:GetAttribute("Age") :: number? or 1, 0, 1)
 	amp *= lerp(lerp(0.9, 1, ageK), lerp(0.6, 1, ageK), gallop) -- caminando casi la zancada adulta
 	local duty = lerp(lerp(0.66, 0.5, trot), 0.36, gallop)
+	-- Cuadrúpedas: menos vaivén adelante-atrás y más flexión de las articulaciones (pedido de Lucas: las
+	-- traseras se iban muy atrás). La cadencia sale de la zancada, así que no patina.
+	if not self.biped then
+		amp *= 0.78
+	end
 	local stride = 2 * L * math.sin(amp) / duty -- avance del cuerpo por ciclo sin patinar
 	local dir = if self.speed.x < -0.05 then -1 else 1
 	self.phase = (self.phase + dir * gaitSpeed / stride * dt) % 1
@@ -555,9 +576,14 @@ function CreatureAnimator:_locomotion(dt: number)
 		-- La rodilla dobla hacia atrás en el vuelo; un poco más en las traseras.
 		local hipA = hip + ikHip
 		-- Bípeda: la pata se recoge bien en el vuelo (rodilla más doblada).
-		local kneeA = knee
-				* (if leg.front then 1 elseif self.biped then lerp(1.2, 1.5, math.max(trot, gallop)) else 1.2)
-			+ ikKnee
+		local kneeA = knee * (if leg.front then 1 else lerp(1.2, 1.5, math.max(trot, gallop))) + ikKnee
+		if not self.biped and leg.lower and swingK > 0.001 then
+			-- Cuadrúpeda: en el vuelo la pata se acorta con IK (el pie sube derecho debajo de la cadera)
+			-- en vez de doblar solo la rodilla, que pateaba el pie hacia atrás (pedido de Lucas).
+			local sh, sk = legIK(leg, leg.D0 - e - swingK * 0.25 * L)
+			hipA = hip + sh
+			kneeA = sk
+		end
 		local pose = self.pose
 		-- Acostado: delanteras estiradas hacia adelante, traseras plegadas debajo.
 		local lie = if leg.front then pose.front else pose.back
@@ -687,7 +713,7 @@ function CreatureAnimator:_locomotion(dt: number)
 			-- (el talón sube y el pie se recoge) y los dedos cuelgan: así se ven las tres articulaciones.
 			local metaA = 0
 			if leg.meta then
-				metaA = lerp(-kneeA - 1.0 * swingK, leg.lieMeta, lie)
+				metaA = lerp(-kneeA - (if self.biped then 1.0 else 0.4) * swingK, leg.lieMeta, lie)
 				leg.meta.Transform = CFrame.Angles(metaA, 0, 0)
 			end
 			-- Pie aparte (bípeda): se mantiene plano contra el suelo aunque el resto de la pata gire.
@@ -1223,9 +1249,15 @@ function CreatureAnimator:update(dt: number)
 		self.vis1 = (self.vis1 :: CFrame):Lerp(root.CFrame, k)
 		self.vis2 = (self.vis2 :: CFrame):Lerp(self.vis1, k)
 	else
-		-- Personaje con física (jugador): la posición ya llega suave.
-		self.vis1, self.vis2 = root.CFrame, root.CFrame
+		-- Personaje con física (jugador): la posición ya llega suave; el giro no. El Humanoid se da vuelta de
+		-- golpe: el cuerpo lo sigue con un poco de retraso y el tren delantero y la cabeza van primero.
+		local kr = 1 - math.exp(-dt * 7)
+		local rot = (self.vis2 :: CFrame).Rotation:Lerp(root.CFrame.Rotation, kr)
+		self.vis1 = CFrame.new(root.Position) * rot
+		self.vis2 = self.vis1
 	end
+	local _, lag = (self.vis2 :: CFrame):ToObjectSpace(root.CFrame):ToEulerAnglesYXZ()
+	self.turnLag = math.clamp(lag, -0.9, 0.9) -- lo que el cuerpo dibujado todavía no giró
 	if self.isEgg then
 		self:_egg(dt)
 		return
@@ -1326,7 +1358,8 @@ function CreatureAnimator:update(dt: number)
 		chestPitch = -math.asin(math.clamp(rel / self.bodyLen, -0.5, 0.5)) + breath * 0.01 * still
 		-- Galope: la columna se flexiona y se estira; comiendo baja el pecho.
 		chestPitch += math.sin(self.phase * TAU + 1.6) * 0.1 * gallop - 0.07 * eat
-		local spineYaw = yawRate * 0.12 + math.sin(self.phase * TAU) * 0.03 * move * (1 - trot)
+		-- Giro brusco: el pecho apunta antes hacia donde va (lo que falta girar entre la Root y el cuerpo dibujado).
+		local spineYaw = yawRate * 0.12 + math.sin(self.phase * TAU) * 0.03 * move * (1 - trot) + 0.45 * self.turnLag
 		self.spine.Transform = CFrame.Angles(chestPitch, spineYaw, 0)
 	end
 	self.lastChestPitch = chestPitch
@@ -1338,7 +1371,12 @@ function CreatureAnimator:update(dt: number)
 		local nod = math.sin(self.phase * TAU * 2) * 0.05 * move * (1 - trot * 0.5)
 		local calm = (1 - 0.7 * eat) * (1 - sleep)
 		-- Dormida gira la cabeza hacia la cola enroscada; excavando mira la pata que rasca.
-		local yaw = self.look.yaw.x * calm + yawRate * 0.22 + act.neckYaw - 1.6 * sleep - 0.15 * dig
+		local yaw = self.look.yaw.x * calm
+			+ yawRate * 0.22
+			+ act.neckYaw
+			- 1.6 * sleep
+			- 0.15 * dig
+			+ 0.5 * self.turnLag
 		local pitch = self.look.pitch.x * calm + nod - (bodyPitch + chestPitch) - self.ground.pitch.x * 0.5
 		-- Acostada baja un poco la cabeza; dormida la apoya en el suelo. Excavando mira el pozo.
 		pitch += breath * 0.02 * sleep + act.neckPitch + (self.headLift or 0)
@@ -1354,6 +1392,10 @@ function CreatureAnimator:update(dt: number)
 		-- Cuello largo (4 tramos o más): el cuello hace casi todo el giro y la cabeza poco; para llegar al
 		-- pasto lo dobla mucho más y la cabeza compensa para no quedar mirando hacia atrás.
 		local long = n >= 5
+		if long then
+			-- Galope de caballo: el cuello largo bombea con cada tranco (baja cuando apoyan las delanteras).
+			pitch += math.sin(self.phase * TAU + 1) * 0.15 * gallop
+		end
 		local chew = math.sin(t * 9) * 0.05 + tug * (if long then 0.1 else 0.3) -- cuello largo: el tirón se nota mucho más
 		-- Cuello largo: baja el cuello casi recto girando desde la base (repartido en todos los tramos se
 		-- enroscaba hacia adelante y la cabeza quedaba a 4 studs del pasto).

@@ -11,9 +11,9 @@ return {
 		HuevoMusgo = "rbxassetid://86779088667442",
 		Grieta = "rbxassetid://108632216192330",
 		HuevoGrieta = "rbxassetid://105701807455976",
-		Hermitano = "rbxassetid://99642182605676",
+		Hermitano = "rbxassetid://100545432482418",
 		HuevoHermitano = "rbxassetid://106685732893710",
-		Vigia = "rbxassetid://119041129986835",
+		Vigia = "rbxassetid://105752486948592",
 		HuevoVigia = "rbxassetid://138031209966499",
 	},
 	-- 16 px por tile; 4 studs por tile = 4 px por stud, la misma escala en todas las piezas.

@@ -231,6 +231,10 @@ function CrabAnimator.new(model: Model)
 				wrist = inv * wrist,
 				tip = inv * tip,
 				out = (inv.Rotation * (wrist - shoulder)) * Vector3.new(1, 0, 1),
+				-- Hacia dónde dobla el codo en reposo (perpendicular a hombro-muñeca): la pinza mantiene la forma
+				-- del modelo. Con "codo arriba" el brazo se iba hacia adelante.
+				pole = inv.Rotation
+					* ((elbow - shoulder) - (wrist - shoulder).Unit * (elbow - shoulder):Dot((wrist - shoulder).Unit)),
 				tuck = 0,
 				-- Cuánto asoman las pinzas más allá de la punta de la mano (para no clavarlas en el piso).
 				jaw = if jawTip then (tipOf(jawTip.Part1) - tip).Magnitude else 0,
@@ -706,8 +710,11 @@ function CrabAnimator:update(dt: number)
 		elseif act.name == "Empujon" then
 			-- Pinzas recogidas contra la cara para empujar con el caparazón.
 			local k2 = smooth(act.t / 0.2) * (1 - smooth((act.t - 0.8) / 0.3))
-			wrist = wrist:Lerp(claw.wrist + Vector3.new(-0.4 * sideSign * S, 0.4 * S, 1.0 * S), k2)
-			tip = tip:Lerp(claw.wrist + Vector3.new(-0.6 * sideSign * S, -0.2 * S, 0.6 * S), k2) -- pinzas cortas: con -0.6 tocaban el piso
+			-- La mano se recoge contra la cara sin cambiar de forma (apuntando hacia adentro como en reposo):
+			-- apuntándola hacia atrás, las pinzas giraban y se clavaban en el piso.
+			local w2 = claw.wrist + Vector3.new(-0.4 * sideSign * S, 0.4 * S, 0.8 * S)
+			wrist = wrist:Lerp(w2, k2)
+			tip = tip:Lerp(w2 + (claw.tip - claw.wrist), k2)
 		elseif act.name == "Excavar" then
 			local dg = math.sin(t * 8 + i * math.pi)
 			wrist += Vector3.new(0, 0.3 * S * dg, -0.3 * S)
@@ -722,20 +729,39 @@ function CrabAnimator:update(dt: number)
 			wrist = wrist:Lerp(claw.wrist + Vector3.new(-0.3 * sideSign * S, -2.0 * S, 0.6 * S), e)
 			tip = tip:Lerp(claw.wrist + Vector3.new(-0.4 * sideSign * S, -3.6 * S, 0.4 * S), e)
 		end
-		local shJ = bodyCF * claw.A.C0
+		-- El hombro cuelga del pecho (no del anca): con bodyCF * C0 quedaba 2.9 studs atrás y el brazo se iba adelante.
+		local shJ = (claw.A.Part0 :: BasePart).CFrame * claw.A.C0
 		local wW = (bodyCF * CFrame.new(wrist)).Position
 		local tW = (bodyCF * CFrame.new(tip)).Position
 		-- Nunca dentro del piso: en las lomas (o comiendo) las pinzas se clavaban hasta 1.2 studs.
 		if claw.tuck < 0.05 then -- enterrándose sí van bajo tierra
-			local hit = workspace:Raycast(tW + Vector3.new(0, 3 * S, 0), Vector3.new(0, -8 * S, 0), rayParams)
-			local need = claw.jaw + 0.2 * S -- jaw ya está en studs del modelo
-			local gap = if hit then tW.Y - hit.Position.Y else math.huge
-			if gap < need then
-				tW += Vector3.new(0, need - gap, 0)
-				wW += Vector3.new(0, (need - gap) * 0.6, 0)
+			-- Muñeca, punta de la mano y punta de las pinzas (siguen la dirección de la mano), cada una con medio
+			-- grosor de la mano: si alguna queda bajo el piso, sube la mano entera lo que falte.
+			local half = (claw.H.Part1 :: BasePart).Size.X * 0.5 + 0.1 * S
+			local deficit = 0
+			for _, pt in { wW, tW, tW + (tW - wW).Unit * claw.jaw } do
+				local hit = workspace:Raycast(pt + Vector3.new(0, 3 * S, 0), Vector3.new(0, -8 * S, 0), rayParams)
+				if hit then
+					deficit = math.max(deficit, half - (pt.Y - hit.Position.Y))
+				end
+			end
+			if deficit > 0 then
+				tW += Vector3.new(0, deficit, 0)
+				wW += Vector3.new(0, deficit, 0)
 			end
 		end
-		local elbow = kneeUp(shJ.Position, wW, claw.a, claw.b, up, bodyCF:VectorToWorldSpace(claw.out))
+		-- IK de dos tramos con el codo hacia el lado del reposo.
+		local S0 = shJ.Position
+		local v = wW - S0
+		local d = math.clamp(v.Magnitude, math.abs(claw.a - claw.b) + 0.01, claw.a + claw.b - 0.01)
+		local dir = v.Unit
+		local pole = bodyCF:VectorToWorldSpace(claw.pole)
+		pole -= dir * pole:Dot(dir)
+		if pole.Magnitude < 1e-3 then
+			pole = up - dir * up:Dot(dir)
+		end
+		local x = (claw.a * claw.a - claw.b * claw.b + d * d) / (2 * d)
+		local elbow = S0 + dir * x + pole.Unit * math.sqrt(math.max(claw.a * claw.a - x * x, 0))
 		local armA = aim(claw.A, shJ, elbow - shJ.Position)
 		local elbowJ = armA * claw.B.C0
 		local armB = aim(claw.B, elbowJ, wW - elbowJ.Position)

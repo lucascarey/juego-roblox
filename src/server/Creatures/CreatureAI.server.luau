@@ -487,7 +487,9 @@ local function move(b: Brain, dt: number)
 			end
 			-- Cerco u obstáculo adelante: girar hacia el lado libre.
 			local ahead = cf.LookVector * (b.bodyLen + b.cur * 0.6)
-			local hit = workspace:Raycast(pos + Vector3.new(0, 1 + b.hover, 0), ahead, obstacleParams)
+			-- A la altura del travesaño de abajo del cerco (a 1 stud pasaba entre los postes y la criatura
+			-- atravesaba el cerco).
+			local hit = workspace:Raycast(pos + Vector3.new(0, 2.25 + b.hover, 0), ahead, obstacleParams)
 			if hit and hit.Instance ~= workspace.Terrain then
 				local n = flat(hit.Normal)
 				if n.Magnitude > 0.1 then

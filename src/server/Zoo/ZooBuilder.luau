@@ -168,6 +168,20 @@ local function fence(parent: Instance, pen: Pen)
 		local size = if dir.X ~= 0 then V(len, 0.75, 0.6) else V(0.6, 0.75, len)
 		block(parent, "Travesano", size, CFrame.new(mid + V(0, 2.25, 0)), wood, Enum.Material.Wood)
 		block(parent, "Travesano", size, CFrame.new(mid + V(0, 4.5, 0)), wood, Enum.Material.Wood)
+		-- Pared invisible alta: la caja de colisión de una criatura jugable está a la altura de su cuerpo
+		-- (las patas no chocan), así que las altas como la Vigía pasaban por arriba del cerco y las chicas
+		-- se trababan en los travesaños. CanQuery false: los rayos de pisada no la ven.
+		local wall = block(
+			parent,
+			"ParedCerco",
+			if dir.X ~= 0 then V(len, 40, 1) else V(1, 40, len),
+			CFrame.new(mid + V(0, 20, 0)),
+			wood,
+			Enum.Material.SmoothPlastic
+		)
+		wall.Transparency = 1
+		wall.CanQuery = false
+		wall.CastShadow = false
 	end
 end
 
