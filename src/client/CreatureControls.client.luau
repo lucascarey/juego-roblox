@@ -98,6 +98,7 @@ local GUIDE = {
 	{ "Z", "Acostarse (regenera vida)" },
 	{ "Z otra vez", "Dormir (regenera más)" },
 	{ "Moverse", "Levantarse" },
+	{ "Q", "Olfato" },
 	{ "H", "Mostrar / ocultar esta guía" },
 }
 
