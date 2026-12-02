@@ -586,6 +586,10 @@ function CreatureAnimator:_locomotion(dt: number)
 	local ageK = math.clamp(model:GetAttribute("Age") :: number? or 1, 0, 1)
 	amp *= lerp(lerp(0.9, 1, ageK), lerp(0.6, 1, ageK), gallop) -- caminando casi la zancada adulta
 	local duty = lerp(lerp(0.66, 0.5, trot), 0.36, gallop)
+	-- Zancada propia de la especie al correr (la cadencia baja sola: el avance por ciclo sale de amp).
+	if stats and stats.runStride then
+		amp *= lerp(1, stats.runStride, math.max(trot, gallop))
+	end
 	-- Cuadrúpedas: menos vaivén adelante-atrás y más flexión de las articulaciones (pedido de Lucas: las
 	-- traseras se iban muy atrás). La cadencia sale de la zancada, así que no patina.
 	if not self.biped then

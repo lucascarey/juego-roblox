@@ -32,6 +32,7 @@ export type Stats = {
 	restPose: string?, -- "Sentada": descansa y duerme sentada sobre las ancas (Vigía) en vez de acostarse
 	canJump: boolean?, -- false = no salta (pesado: Hermitaño)
 	pounce: boolean?, -- clic derecho mantenido: salto cargado con agarre (Grieta)
+	runStride: number?, -- multiplica la zancada al trotar/correr (Grieta: zancada de raptor un poco más larga)
 	lieTuck: boolean?, -- acostada con las delanteras recogidas bajo el pecho (Vigía) en vez de estiradas
 	runBonus: { [string]: number }?, -- daño extra de un ataque si viene corriendo (0.8 = +80% a toda velocidad)
 }
@@ -80,6 +81,7 @@ local SpeciesStats: { [string]: Stats } = {
 		damageBite = 22,
 		damage = { Abalanzarse = 16 }, -- golpe al caer encima de la presa (con carga completa)
 		pounce = true,
+		runStride = 1.15, -- zancada de velocirraptor un poco más larga al correr (Lucas 2026-12-02)
 		primary = "Mordisco",
 		secondary = "Abalanzarse",
 		frontAttack = "Mordisco",
