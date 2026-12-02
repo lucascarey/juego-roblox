@@ -5,6 +5,7 @@
 -- shortcut: la stamina y la velocidad viven en el cliente (zona de pruebas); pasarlas al servidor
 -- antes de abrir el juego a otros jugadores.
 
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -25,6 +26,8 @@ local COLORS = {
 	key = Color3.fromRGB(58, 62, 72),
 	health = Color3.fromRGB(226, 84, 104),
 	stamina = Color3.fromRGB(236, 196, 72),
+	food = Color3.fromRGB(150, 196, 96),
+	water = Color3.fromRGB(86, 160, 226),
 }
 
 local gui = Instance.new("ScreenGui")
@@ -57,7 +60,7 @@ local bars = Instance.new("Frame")
 bars.Name = "Barras"
 bars.AnchorPoint = Vector2.new(0, 1)
 bars.Position = UDim2.new(0, 16, 1, -16)
-bars.Size = UDim2.fromOffset(240, 74)
+bars.Size = UDim2.fromOffset(240, 134)
 bars.BackgroundColor3 = COLORS.panel
 bars.BackgroundTransparency = 0.25
 bars.Parent = gui
@@ -82,13 +85,19 @@ local function bar(y: number, name: string, color: Color3): (Frame, TextLabel)
 end
 local healthFill = bar(10, "Vida", COLORS.health)
 local staminaFill = bar(30, "Stamina", COLORS.stamina)
+local foodFill = bar(50, "Comida", COLORS.food)
+local waterFill = bar(70, "Agua", COLORS.water)
+-- Edad y velocidad de crecimiento (crece más rápido cuanto más comida y agua; Growth).
+local growLabel = label(bars, "", 13, COLORS.dim)
+growLabel.Position = UDim2.fromOffset(12, 90)
+growLabel.Size = UDim2.fromOffset(216, 16)
 local stateLabel = label(bars, "", 13, COLORS.text)
 
 -- Stats de la criatura (arriba de las barras): vida, velocidad y daño de cada ataque, según especie y edad.
 local statsPanel = Instance.new("Frame")
 statsPanel.Name = "Stats"
 statsPanel.AnchorPoint = Vector2.new(0, 1)
-statsPanel.Position = UDim2.new(0, 16, 1, -98)
+statsPanel.Position = UDim2.new(0, 16, 1, -158)
 statsPanel.Size = UDim2.fromOffset(240, 88)
 statsPanel.BackgroundColor3 = COLORS.panel
 statsPanel.BackgroundTransparency = 0.25
@@ -115,7 +124,7 @@ chargeFill.Size = UDim2.fromScale(0, 1)
 chargeFill.BackgroundColor3 = COLORS.stamina
 chargeFill.Parent = chargeBar
 corner(chargeFill, 6)
-stateLabel.Position = UDim2.fromOffset(12, 50)
+stateLabel.Position = UDim2.fromOffset(12, 110)
 stateLabel.Size = UDim2.fromOffset(216, 16)
 
 -- Guía de controles a la derecha, plegable con el botón o con H.
@@ -125,7 +134,7 @@ local GUIDE = {
 	{ "Espacio", "Saltar / levantarse" },
 	{ "Clic izq", "Coletazo" },
 	{ "Clic der", "Cabezazo (clic corto)" },
-	{ "E", "Excavar / beber (sobre agua)" },
+	{ "E", "Comer / beber (agua) / excavar (tierra)" },
 	{ "C", "Agazaparse (sigiloso, lento)" },
 	{ "Z", "Acostarse (regenera vida)" },
 	{ "Z otra vez", "Dormir (regenera más)" },
@@ -222,6 +231,7 @@ type State = {
 	leapPush: number?, -- empuje hacia adelante del salto en curso (si no, el de la especie)
 	wasLatched: boolean,
 	drinking: boolean?, -- E apretada sobre el agua
+	eating: boolean?, -- E apretada sobre el pasto (herbívoras)
 	rightPos: Vector2?,
 	lookSent: Vector2,
 	lookAt: number,
@@ -252,26 +262,36 @@ local function onCharacter(ch: Model)
 		wasLatched = false,
 	}
 	gui.Enabled = true
-	-- Cada especie tiene sus ataques: la guía muestra los de esta.
-	local spd =
-		SpeciesStats.speedScale(ch:GetAttribute("Age") :: number? or 1, ch:GetAttribute("Size") :: number?, species)
-	local function dmg(kind: string): string
-		local v = SpeciesStats.attackDamage(stats, kind) * scale
-		local bonus = stats.runBonus and stats.runBonus[kind]
-		return string.format("%d", math.round(v))
-			.. (if bonus then string.format(" (corriendo hasta %d)", math.round(v * (1 + bonus))) else "")
+	-- Cada especie tiene sus ataques: la guía muestra los de esta. Al crecer se recalcula.
+	local function refreshStats()
+		local st = state
+		if not st or st.model ~= ch then
+			return
+		end
+		local age = ch:GetAttribute("Age") :: number? or 1
+		local sc = SpeciesStats.ageScale(age)
+		st.scale = sc
+		local spd = SpeciesStats.speedScale(age, ch:GetAttribute("Size") :: number?, species)
+		local function dmg(kind: string): string
+			local v = SpeciesStats.attackDamage(stats, kind) * sc
+			local bonus = stats.runBonus and stats.runBonus[kind]
+			return string.format("%d", math.round(v))
+				.. (if bonus then string.format(" (corriendo hasta %d)", math.round(v * (1 + bonus))) else "")
+		end
+		statsText.Text = string.format(
+			"<b>%s</b>\nVida %d  ·  Velocidad %.1f / %.1f\n%s: %s\n%s: %s",
+			species :: string,
+			math.round(stats.maxHealth * sc),
+			stats.walk * spd,
+			stats.sprint * spd,
+			stats.primary,
+			dmg(stats.primary),
+			if stats.pounce then "Salto con agarre" else stats.secondary,
+			dmg(stats.secondary)
+		)
 	end
-	statsText.Text = string.format(
-		"<b>%s</b>\nVida %d  ·  Velocidad %.1f / %.1f\n%s: %s\n%s: %s",
-		species :: string,
-		math.round(stats.maxHealth * scale),
-		stats.walk * spd,
-		stats.sprint * spd,
-		stats.primary,
-		dmg(stats.primary),
-		if stats.pounce then "Salto con agarre" else stats.secondary,
-		dmg(stats.secondary)
-	)
+	refreshStats()
+	ch:GetAttributeChangedSignal("Crecio"):Connect(refreshStats)
 	guideDesc[3].Text = if stats.canJump == false then "Levantarse (no salta: es pesado)" else "Saltar / levantarse"
 	guideDesc[4].Text = stats.primary
 	guideDesc[5].Text = if stats.pounce
@@ -354,6 +374,23 @@ local function overWater(s: State): boolean
 	return false
 end
 
+-- Parada sobre una zona de excavación (montículo de tierra): ahí E excava en vez de comer.
+local function onDigZone(s: State): boolean
+	local root = s.model.PrimaryPart
+	if not root then
+		return false
+	end
+	for _, z in CollectionService:GetTagged("ZonaExcavacion") do
+		if z:IsA("BasePart") then
+			local r = z:GetAttribute("Radio") :: number? or 6
+			if ((z.Position - root.Position) * Vector3.new(1, 0, 1)).Magnitude < r then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 local function standUp(s: State)
 	local posture = s.model:GetAttribute("Postura")
 	if not posture or os.clock() < s.lockedUntil then
@@ -402,6 +439,10 @@ UserInputService.InputBegan:Connect(function(io, processed)
 		-- Sobre el agua, E bebe mientras se mantenga apretada.
 		s.drinking = true
 		input:FireServer("Beber", true)
+	elseif io.KeyCode == Enum.KeyCode.E and s.stats.diet ~= "Carne" and not onDigZone(s) then
+		-- Herbívoras: fuera de la zona de excavación, E come pasto mientras se mantenga.
+		s.eating = true
+		input:FireServer("Comer", true)
 	elseif io.KeyCode == Enum.KeyCode.E then
 		input:FireServer("Accion", "Excavar")
 		s.lockedUntil = os.clock() + 2.5 -- quieta mientras excava
@@ -463,6 +504,11 @@ UserInputService.InputEnded:Connect(function(io)
 		input:FireServer("Beber", false)
 		return
 	end
+	if s and s.eating and io.KeyCode == Enum.KeyCode.E then
+		s.eating = false
+		input:FireServer("Comer", false)
+		return
+	end
 	if s and s.charge0 and io.UserInputType == Enum.UserInputType.MouseButton2 then
 		local k = math.clamp((os.clock() - s.charge0) / CHARGE_TIME, 0.1, 1)
 		s.charge0 = nil
@@ -499,7 +545,7 @@ RunService.RenderStepped:Connect(function(dt)
 	if posture and moving then
 		standUp(s)
 	end
-	local locked = posture ~= nil or os.clock() < s.lockedUntil or s.drinking == true
+	local locked = posture ~= nil or os.clock() < s.lockedUntil or s.drinking == true or s.eating == true
 	local sprinting = not locked and moving and s.stamina > 0 and UserInputService:IsKeyDown(Enum.KeyCode.LeftShift)
 	-- Correr o acostarse saca de agazapada.
 	if s.crouch and (sprinting or posture) then
@@ -587,6 +633,18 @@ RunService.RenderStepped:Connect(function(dt)
 
 	healthFill.Size = UDim2.fromScale(math.clamp(hum.Health / hum.MaxHealth, 0, 1), 1)
 	staminaFill.Size = UDim2.fromScale(s.stamina / stats.stamina, 1)
+	local food = s.model:GetAttribute("Hambre") :: number? or 1
+	local water = s.model:GetAttribute("Sed") :: number? or 1
+	foodFill.Size = UDim2.fromScale(food, 1)
+	waterFill.Size = UDim2.fromScale(water, 1)
+	local age = s.model:GetAttribute("Age") :: number? or 1
+	growLabel.Text = if age >= 1
+		then "Adulta"
+		else string.format(
+			"Edad %d%%  ·  creciendo x%.1f",
+			math.floor(age * 100),
+			s.model:GetAttribute("Crecimiento") :: number? or 1
+		)
 	stateLabel.Text = if posture == "Durmiendo"
 		then "Durmiendo: regenera vida rápido"
 		elseif posture == "Acostado" then "Descansando: regenera vida"

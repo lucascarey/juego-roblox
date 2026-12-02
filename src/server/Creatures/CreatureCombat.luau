@@ -6,6 +6,7 @@
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Growth = require(ReplicatedStorage.Shared.Creatures.Growth)
 local SpeciesStats = require(ReplicatedStorage.Shared.Creatures.SpeciesStats)
 
 local CreatureCombat = {}
@@ -137,7 +138,18 @@ function CreatureCombat.resolve(attacker: Model, kind: string, attackerName: str
 			t:SetAttribute("Golpe", os.clock()) -- el cliente salpica sangre
 		end
 	end
+	-- Carnívoras del jugador: cada mordisco que pega la alimenta (Growth.server).
+	if #hits > 0 and stats and stats.diet == "Carne" and attacker:GetAttribute("Jugador") then
+		CreatureCombat.feed(attacker, Growth.BITE_FOOD * #hits)
+	end
 	return hits
+end
+
+function CreatureCombat.feed(model: Model, amount: number)
+	local food = model:GetAttribute("Hambre") :: number?
+	if food then
+		model:SetAttribute("Hambre", math.min(1, food + amount))
+	end
 end
 
 -- Pone la animación (atributos) y programa el impacto. Devuelve la duración o nil si no aplica.

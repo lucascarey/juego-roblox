@@ -98,6 +98,9 @@ local function latch(attacker: Model, victim: Model, attackerName: string, k: nu
 	victim:SetAttribute("AtacadoPor", attackerName)
 	victim:SetAttribute("AtacadoEn", os.clock())
 	victim:SetAttribute("Golpe", os.clock()) -- sangre en el cliente
+	if stats and stats.diet == "Carne" then
+		CreatureCombat.feed(attacker, 0.1)
+	end
 
 	-- Al costado del lomo, del lado por donde llegó, mirando hacia el centro del cuerpo.
 	local bp = body.Position

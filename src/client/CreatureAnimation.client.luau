@@ -54,6 +54,16 @@ local function add(inst: Instance)
 	end
 	animators[inst] = anim
 	watchHits(inst)
+	-- Creció (Growth.server cambió medidas y articulaciones): animador nuevo con las medidas nuevas.
+	inst:GetAttributeChangedSignal("Crecio"):Connect(function()
+		if animators[inst] then
+			local fresh = if CrabAnimator.is(inst) then CrabAnimator.new(inst) else CreatureAnimator.new(inst)
+			if fxOk then
+				fresh.onEvent = (CreatureFX :: any).play
+			end
+			animators[inst] = fresh
+		end
+	end)
 end
 
 CollectionService:GetInstanceAddedSignal("Creature"):Connect(function(inst)

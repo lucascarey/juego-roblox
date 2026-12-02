@@ -73,6 +73,10 @@ local function becomeCreature(player: Player, speciesName: string, age: number, 
 	hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 	hum.Parent = model
 	model:SetAttribute("Jugador", player.UserId)
+	-- Nace con la panza y el agua a medias: tiene que comer y tomar para crecer rápido (Growth.server).
+	model:SetAttribute("Hambre", 0.6)
+	model:SetAttribute("Sed", 0.6)
+	model:SetAttribute("EdadCuerpo", age)
 
 	local old = player.Character
 	player.Character = model
@@ -138,6 +142,16 @@ input.OnServerEvent:Connect(function(player: Player, kind: unknown, value: unkno
 			model:SetAttribute("Accion", "Beber")
 			model:SetAttribute("AccionId", (model:GetAttribute("AccionId") :: number? or 0) + 1)
 		elseif not value and model:GetAttribute("Accion") == "Beber" then
+			model:SetAttribute("Accion", nil)
+		end
+	elseif kind == "Comer" and typeof(value) == "boolean" then
+		-- Herbívoras: E sobre el pasto come mientras se mantenga (Growth.server suma la comida).
+		local stats = SpeciesStats.get(model:GetAttribute("Species") :: string? or "")
+		local grazer = stats ~= nil and stats.diet ~= "Carne"
+		if value and grazer and not model:GetAttribute("Postura") and os.clock() >= (busyUntil[player] or 0) then
+			model:SetAttribute("Accion", "Comer")
+			model:SetAttribute("AccionId", (model:GetAttribute("AccionId") :: number? or 0) + 1)
+		elseif not value and model:GetAttribute("Accion") == "Comer" then
 			model:SetAttribute("Accion", nil)
 		end
 	elseif kind == "Agazapado" and typeof(value) == "boolean" then

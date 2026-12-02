@@ -36,6 +36,7 @@ export type Stats = {
 	lieTuck: boolean?, -- acostada con las delanteras recogidas bajo el pecho (Vigía) en vez de estiradas
 	runBonus: { [string]: number }?, -- daño extra de un ataque si viene corriendo (0.8 = +80% a toda velocidad)
 	ai: Behavior?, -- cómo vive como NPC (CreatureAI)
+	diet: string?, -- "Plantas" (default: come pasto con E) o "Carne" (se alimenta mordiendo)
 }
 
 -- Conducta de la especie como NPC (pedido de Lucas 2026-12-02).
@@ -96,6 +97,7 @@ local SpeciesStats: { [string]: Stats } = {
 		damageBite = 22,
 		damage = { Abalanzarse = 16 }, -- golpe al caer encima de la presa (con carga completa)
 		pounce = true,
+		diet = "Carne",
 		runStride = 1.15, -- zancada de velocirraptor un poco más larga al correr (Lucas 2026-12-02)
 		primary = "Mordisco",
 		secondary = "Abalanzarse",
