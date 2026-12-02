@@ -64,7 +64,9 @@ local EDGE = 12 -- franja junto al cerco que queda plana
 -- Laguito para beber y zona de excavación de cada corral (posición relativa al centro, lejos de las lomas).
 local POND = V(-45, 0, -28)
 local POND_R = 11
-local POND_DEPTH = 2.6
+local POND_FLOOR = 0.6 -- fondo (arriba del baseplate)
+local POND_RIM = 3 -- altura del bordo alrededor
+local POND_WATER = 2.3 -- nivel del agua
 local DIG = V(22, 0, -38)
 local FLOOR_DEPTH = 12
 
@@ -101,11 +103,15 @@ local function height(pen: Pen, x: number, z: number): number
 	h += 2.5 * inX * inZ
 	-- Sin pozos bajo el nivel del borde: abajo está el baseplate y se vería.
 	h = math.max(0, h) * fade
-	-- Laguito: una hondonada redonda con borde suave (el terreno llega hasta -12, abajo no hay agujero).
+	-- Laguito: una hondonada redonda dentro de un bordo un poco más alto. Todo queda arriba de y = 0: más
+	-- abajo está el baseplate (tapaba el agua y se veía gris en el fondo).
 	local pd = math.sqrt((lx - POND.X) ^ 2 + (lz - POND.Z) ^ 2)
-	local bowl = math.clamp((POND_R + 4 - pd) / 6, 0, 1)
+	local berm = math.clamp((POND_R + 10 - pd) / 6, 0, 1)
+	berm = berm * berm * (3 - 2 * berm)
+	h = math.max(h, POND_RIM * berm)
+	local bowl = math.clamp((POND_R + 3 - pd) / 5, 0, 1)
 	bowl = bowl * bowl * (3 - 2 * bowl)
-	return lerp(h, -POND_DEPTH, bowl)
+	return lerp(h, POND_FLOOR, bowl)
 end
 
 local function terrain(pen: Pen)
@@ -136,7 +142,12 @@ local function terrain(pen: Pen)
 	t:WriteVoxels(region, VOXEL, mats, occ)
 	-- Agua del laguito: llena la hondonada hasta apenas bajo el nivel del pasto de alrededor.
 	local pc = pen.center + POND
-	t:FillCylinder(CFrame.new(pc.X, -POND_DEPTH / 2 - 0.2, pc.Z), POND_DEPTH - 0.4, POND_R + 1, Enum.Material.Water)
+	t:FillCylinder(
+		CFrame.new(pc.X, (POND_FLOOR + POND_WATER) / 2, pc.Z),
+		POND_WATER - POND_FLOOR,
+		POND_R + 1,
+		Enum.Material.Water
+	)
 end
 
 local function block(parent: Instance, name: string, size: Vector3, cf: CFrame, color: Color3, mat: Enum.Material)
