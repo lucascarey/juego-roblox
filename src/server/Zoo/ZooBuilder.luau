@@ -64,9 +64,10 @@ local EDGE = 12 -- franja junto al cerco que queda plana
 -- Laguito para beber y zona de excavación de cada corral (posición relativa al centro, lejos de las lomas).
 local POND = V(-45, 0, -28)
 local POND_R = 11
-local POND_FLOOR = 0.6 -- fondo (arriba del baseplate)
-local POND_RIM = 3 -- altura del bordo alrededor
-local POND_WATER = 2.3 -- nivel del agua
+-- El terreno va en celdas de 4 studs y cada celda tiene un solo material: el agua ocupa la capa de 0 a 4
+-- (el fondo es el pasto hasta y = 0, a ras del baseplate) y el bordo alrededor sube a 5.
+local POND_FLOOR = 0
+local POND_RIM = 5
 local DIG = V(22, 0, -38)
 local FLOOR_DEPTH = 12
 
@@ -130,24 +131,20 @@ local function terrain(pen: Pen)
 			local x = minC.X + (ix - 0.5) * VOXEL
 			local z = minC.Z + (iz - 0.5) * VOXEL
 			local h = height(pen, x, z)
+			local inPond = math.sqrt((x - pen.center.X - POND.X) ^ 2 + (z - pen.center.Z - POND.Z) ^ 2) < POND_R + 1
 			for iy = 1, ny do
 				local bottom = minC.Y + (iy - 1) * VOXEL
 				local o = math.clamp((h - bottom) / VOXEL, 0, 1)
 				mats[ix][iy][iz] = if o > 0 then Enum.Material.Grass else Enum.Material.Air
 				occ[ix][iy][iz] = o
+				if inPond and bottom == 0 then
+					mats[ix][iy][iz], occ[ix][iy][iz] = Enum.Material.Water, 1
+				end
 			end
 		end
 	end
 	local region = Region3.new(minC, minC + V(nx, ny, nz) * VOXEL)
 	t:WriteVoxels(region, VOXEL, mats, occ)
-	-- Agua del laguito: llena la hondonada hasta apenas bajo el nivel del pasto de alrededor.
-	local pc = pen.center + POND
-	t:FillCylinder(
-		CFrame.new(pc.X, (POND_FLOOR + POND_WATER) / 2, pc.Z),
-		POND_WATER - POND_FLOOR,
-		POND_R + 1,
-		Enum.Material.Water
-	)
 end
 
 local function block(parent: Instance, name: string, size: Vector3, cf: CFrame, color: Color3, mat: Enum.Material)
