@@ -570,7 +570,17 @@ function CrabAnimator:update(dt: number)
 		if leg.t < 1 then
 			leg.t = math.min(1, leg.t + dt / (leg.dur or dur))
 			local e = smooth(leg.t)
+			-- Alrededor del centro del cuerpo (ángulo y radio), no en línea recta: girando fuerte la recta
+			-- pasaba por debajo del cuerpo y la pata se metía bajo el caparazón (pedido de Lucas).
+			local c = cf.Position
+			local a, b = (leg.from - c) * Vector3.new(1, 0, 1), (leg.to - c) * Vector3.new(1, 0, 1)
 			local p = leg.from:Lerp(leg.to, e)
+			if a.Magnitude > 0.05 and b.Magnitude > 0.05 then
+				local a0 = math.atan2(a.X, a.Z)
+				local da = (math.atan2(b.X, b.Z) - a0 + math.pi) % (2 * math.pi) - math.pi
+				local ang, rad = a0 + da * e, lerp(a.Magnitude, b.Magnitude, e)
+				p = Vector3.new(c.X + math.sin(ang) * rad, p.Y, c.Z + math.cos(ang) * rad)
+			end
 			leg.foot = p + UP * (math.sin(math.pi * leg.t) * lift)
 			if leg.t >= 1 then
 				leg.foot = leg.to

@@ -111,7 +111,7 @@ local SpeciesStats: { [string]: Stats } = {
 		burrow = true,
 		armor = 0.6, -- el caparazón aguanta rasguños y golpes
 		sizeRange = { 0.5, 1.8 }, -- adultos de ~7 a ~25 studs (2 a 7 m)
-		youngSpeed = 0.5, -- la cría (con 0.35 iba a menos de 1 stud/s: tedioso)
+		youngSpeed = 0.75, -- la cría (Lucas 2026-12-02: más rápida; con 0.5 iba a 1.8 studs/s)
 		canJump = false, -- pesado: no salta
 	},
 	-- Especie 4: herbívora altísima de cuello largo; pega desde arriba con la cabeza y pisotea.
