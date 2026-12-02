@@ -595,13 +595,13 @@ function CrabAnimator:update(dt: number)
 					leg.foot -= off.Unit * math.min(over, (2 * thresh + speed) * dt * 3)
 					off = (leg.foot - leg.homeW) * Vector3.new(1, 0, 1)
 				end
-				-- Girando: hacia adentro/afuera (radial) casi no se deja desviar; ese desvío es el que mete la
-				-- pata bajo el cuerpo o la abre. Patina de costado en vez de eso (pedido de Lucas).
+				-- Hacia adentro/afuera (radial) casi no se deja desviar, y girando menos todavía: ese desvío
+				-- mete la pata bajo el cuerpo o la abre. Patina de costado en vez de eso (pedido de Lucas).
 				local radial = (leg.homeW - cf.Position) * Vector3.new(1, 0, 1)
-				if turnFollow > 0 and radial.Magnitude > 0.01 then
+				if radial.Magnitude > 0.01 then
 					local rn = radial.Unit
 					local r = off:Dot(rn)
-					local lim = thresh * lerp(2.5, 0.5, turnFollow)
+					local lim = thresh * lerp(1.0, 0.5, turnFollow)
 					if math.abs(r) > lim then
 						local fix = (math.abs(r) - lim) * math.sign(r)
 						leg.foot -= rn * math.sign(fix) * math.min(math.abs(fix), (3 * thresh + speed) * dt * 4)
