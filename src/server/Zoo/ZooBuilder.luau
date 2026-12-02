@@ -67,7 +67,7 @@ local POND_R = 11
 -- Pozo en el suelo (Lucas 2026-12-02; antes era un laguito sobre un bordo): el pasto baja en hondonada
 -- hasta POND_FLOOR y el agua llega hasta POND_LEVEL, un poco bajo el piso. El agua va como líquido
 -- aparte del sólido (canal LiquidOccupancy) para que llene la hondonada sin escalones de 4 studs.
-local POND_FLOOR = -4
+local POND_FLOOR = -5
 local POND_LEVEL = -1
 local DIG = V(22, 0, -38)
 local FLOOR_DEPTH = 12
@@ -107,7 +107,7 @@ local function height(pen: Pen, x: number, z: number): number
 	h = math.max(0, h) * fade
 	-- Pozo: una hondonada redonda bajo el nivel del piso (el baseplate tiene un hueco en cada corral).
 	local pd = math.sqrt((lx - POND.X) ^ 2 + (lz - POND.Z) ^ 2)
-	local bowl = math.clamp((POND_R + 3 - pd) / 7, 0, 1)
+	local bowl = math.clamp((POND_R + 4 - pd) / 6, 0, 1) -- fondo plano hasta POND_R - 2, borde en rampa
 	bowl = bowl * bowl * (3 - 2 * bowl)
 	return lerp(h, POND_FLOOR, bowl)
 end
