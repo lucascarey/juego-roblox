@@ -495,7 +495,7 @@ local function think(b: Brain)
 			then b.corpse
 			else CreatureCombat.nearestCorpse(b.root.Position, perception * 2.5)
 		if corpse then
-			score.Carrona = (1 - b.hunger) * 1.15
+			score.Carrona = 0.35 + (1 - b.hunger) -- carne gratis: más tentadora que cazar
 		end
 	end
 	if b.stats.diet == "Carne" and now - b.fullAt < 60 then
