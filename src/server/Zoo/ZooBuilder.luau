@@ -185,7 +185,9 @@ local function baseplate(parent: Instance)
 		local x0, x1 = xs[i], xs[i + 1]
 		local z0: number? = nil
 		for j = 1, #zs do
-			local solid = j < #zs and x1 - x0 > 0.01 and zs[j + 1] - zs[j] > 0.01
+			local solid = j < #zs
+				and x1 - x0 > 0.01
+				and zs[j + 1] - zs[j] > 0.01
 				and not inPen((x0 + x1) / 2, (zs[j] + zs[j + 1]) / 2)
 			if solid and not z0 then
 				z0 = zs[j]
