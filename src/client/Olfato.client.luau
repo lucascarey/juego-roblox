@@ -24,7 +24,7 @@ local EXPOSURE = -2.6
 -- Cuánto deja pasar cada cosa que tapa: el terreno casi nada, una pieza opaca (tronco, pared, mata)
 -- poco, y una pieza medio transparente (pasto, hojas) más.
 local THROUGH_TERRAIN = 0.12
-local THROUGH_PART = 0.35
+local THROUGH_PART = 0.25
 local MAX_LAYERS = 4
 
 local player = Players.LocalPlayer
@@ -312,8 +312,9 @@ RunService.RenderStepped:Connect(function(dt)
 		m.vis += (m.visTarget - m.vis) * (1 - math.exp(-dt * 6))
 		local w = (if isCorpse(model) then 0.55 else 1) * near * m.vis * e
 		local pulse = 0.85 + 0.15 * math.sin(now * 2.2 + m.phase)
-		m.highlight.FillTransparency = 1 - 0.6 * w * pulse
-		m.highlight.OutlineTransparency = 1 - 0.15 * w
+		m.highlight.FillTransparency = 1 - 0.8 * w * pulse
+		m.highlight.OutlineTransparency = 1 - w
+		m.highlight:SetAttribute("Visible", math.floor(m.vis * 100) / 100) -- para pruebas
 		m.blob.Transparency = NumberSequence.new({
 			NumberSequenceKeypoint.new(0, 1),
 			NumberSequenceKeypoint.new(0.35, 1 - 0.8 * w),
