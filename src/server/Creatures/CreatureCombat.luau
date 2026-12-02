@@ -123,7 +123,6 @@ function CreatureCombat.resolve(attacker: Model, kind: string, attackerName: str
 		end
 		if hit then
 			table.insert(hits, t)
-			local hum = t:FindFirstChildOfClass("Humanoid")
 			local dmg = if stats then SpeciesStats.attackDamage(stats, kind) * scale else 10
 			-- Corriendo pega más fuerte (cabezazo de la Vigía).
 			local bonus = stats and stats.runBonus and stats.runBonus[kind]

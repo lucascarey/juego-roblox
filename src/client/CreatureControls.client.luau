@@ -460,12 +460,12 @@ UserInputService.InputBegan:Connect(function(io, processed)
 		-- Sobre el agua, E bebe mientras se mantenga apretada.
 		s.drinking = true
 		input:FireServer("Beber", true)
-	elseif io.KeyCode == Enum.KeyCode.E and s.stats.diet == "Carne" and nearCorpse(s) then
-		-- Carnívoras: junto a un cadáver, E come carne mientras se mantenga.
-		s.eating = true
-		input:FireServer("Comer", true)
-	elseif io.KeyCode == Enum.KeyCode.E and s.stats.diet ~= "Carne" and not onDigZone(s) then
-		-- Herbívoras: fuera de la zona de excavación, E come pasto mientras se mantenga.
+	elseif
+		io.KeyCode == Enum.KeyCode.E
+		and ((s.stats.diet == "Carne" and nearCorpse(s)) or (s.stats.diet ~= "Carne" and not onDigZone(s)))
+	then
+		-- E mantenida come: las herbívoras pasto (fuera de la zona de excavación), las carnívoras carne de un
+		-- cadáver que tengan al lado.
 		s.eating = true
 		input:FireServer("Comer", true)
 	elseif io.KeyCode == Enum.KeyCode.E then

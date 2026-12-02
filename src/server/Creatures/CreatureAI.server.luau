@@ -489,7 +489,9 @@ local function think(b: Brain)
 	-- Carnívoras: comen carroña; después de una comida grande reposan.
 	local corpse: Model? = nil
 	if b.stats.diet == "Carne" and b.hunger < 0.75 then
-		corpse = if b.behavior == "Carrona" and b.corpse and b.corpse.Parent
+		corpse = if b.behavior == "Carrona"
+				and b.corpse
+				and b.corpse.Parent
 			then b.corpse
 			else CreatureCombat.nearestCorpse(b.root.Position, perception * 2.5)
 		if corpse then
@@ -601,7 +603,13 @@ local function think(b: Brain)
 		score.Dormir, score.Descansar = 0, 0
 	end
 	-- La que vigila (o una adulta que vio a una cazadora) avisa al grupo.
-	if g and threat and threatNear and adult and (b.behavior == "Vigilar" or (threat ~= nil and brains[threat] ~= nil)) then
+	if
+		g
+		and threat
+		and threatNear
+		and adult
+		and (b.behavior == "Vigilar" or (threat ~= nil and brains[threat] ~= nil))
+	then
 		g.alarm, g.alarmUntil = threat, now + 8
 	end
 	b.threat = threat
