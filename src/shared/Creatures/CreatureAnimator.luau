@@ -767,7 +767,14 @@ function CreatureAnimator:_locomotion(dt: number)
 			local p = hipCF:PointToObjectSpace(leg.plant :: Vector3)
 			-- Si el cuerpo giró tanto que el pie quedaría muy estirado, lo vuelve a apoyar bajo la cadera.
 			local D0 = leg.D0
-			if sitK < 0.01 and lie < 0.02 and (Vector3.new(p.X, 0, p.Z).Magnitude > 0.45 * D0 or p.Y > -0.3 * D0) then
+			-- Se mide contra el lugar del pie en reposo y en el mundo: con el muslo girado en el C0 (pantógrafo de
+			-- Grieta y la Vigía) el pie en reposo ya está lejos del eje -Y de la articulación, y medirlo en ese
+			-- marco lo "re-apoyaba" en cada cuadro: el pie seguía a la cadera, la pata no doblaba y al agacharse,
+			-- excavar o morder los pies se hundían o patinaban.
+			local restFoot = hipCF:PointToWorldSpace(leg.restDir * D0)
+			local drift = ((leg.plant :: Vector3) - restFoot) * Vector3.new(1, 0, 1)
+			local height = hipCF.Position.Y - (leg.plant :: Vector3).Y
+			if sitK < 0.01 and lie < 0.02 and (drift.Magnitude > 0.45 * D0 or height < 0.3 * D0) then
 				p = leg.restDir * D0
 				leg.plant = hipCF:PointToWorldSpace(p)
 			end
@@ -839,7 +846,9 @@ function CreatureAnimator:_locomotion(dt: number)
 		if leg.stPlant and stW.x > 0.01 then
 			local hipCF = advance * (leg.upper.Part0 :: BasePart).CFrame * leg.upper.C0
 			local p = hipCF:PointToObjectSpace(leg.stPlant :: Vector3)
-			if Vector3.new(p.X, 0, p.Z).Magnitude > 0.8 * leg.D0 or p.Magnitude > leg.a + leg.b then
+			local restFoot = hipCF:PointToWorldSpace(leg.restDir * leg.D0)
+			local drift = ((leg.stPlant :: Vector3) - restFoot) * Vector3.new(1, 0, 1)
+			if drift.Magnitude > 0.8 * leg.D0 or p.Magnitude > leg.a + leg.b then
 				leg.stPlant = nil -- quedó demasiado lejos (un tirón de la IA): suelta y sigue con la pose del paso
 			else
 				local toFoot = p.Unit
