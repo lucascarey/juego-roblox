@@ -7,6 +7,10 @@
 --     cerca a la madre, los demás a distancia; si el líder descansa o duerme, el grupo lo imita.
 --   - Amenazas: jugadores cerca, o quien la atacó. Crías y jóvenes huyen hacia la madre; la madre
 --     defiende a sus crías con coletazo o cabezazo; un adulto solo y herido huye.
+--   - Por especie (SpeciesStats.ai): Musgo en familia por el pasto abierto; Grieta en manada nómada que
+--     caza al acecho (agazapada, salta sobre lo que pasa); Hermitaño sedentario en colonia que se entierra;
+--     Vigía solitaria o con su cría. Sed: van al laguito a tomar agua. Las crías piensan más lento, ven
+--     menos y se olvidan antes de quién las atacó; si atacan a uno del grupo, el grupo entero reacciona.
 --   - Movimiento: giro limitado, frena en curvas, se separa de los compañeros, esquiva el cerco y
 --     sigue el terreno. Solo mueve la Root (anclada); las patas las anima cada cliente.
 -- Rendimiento: decide unas pocas veces por segundo (cada vez menos si no hay jugadores cerca)
@@ -38,7 +42,11 @@ export type Brain = {
 	home: Vector3,
 	hover: number,
 	rng: Random,
+	ai: SpeciesStats.Behavior,
+	spawnHome: Vector3, -- la casa nómada no se aleja más de roam * 1.5 de acá (queda en su corral)
 	hunger: number, -- 1 = lleno
+	thirst: number, -- 1 = sin sed
+	prey: Model?,
 	energy: number, -- 1 = descansado
 	behavior: string,
 	since: number, -- cuándo empezó la conducta actual
@@ -54,6 +62,8 @@ export type Brain = {
 }
 
 local brains: { [Model]: Brain } = {}
+-- Quién mordió a cada criatura la última vez (las NPC atacan con el nombre "IA", que no es un jugador).
+local lastHitBy: { [Model]: Model } = setmetatable({}, { __mode = "k" }) :: any
 local groups: { [string]: Group } = {}
 
 local groundParams = RaycastParams.new()
@@ -61,6 +71,11 @@ groundParams.FilterType = Enum.RaycastFilterType.Include
 groundParams.FilterDescendantsInstances = { workspace.Terrain }
 local obstacleParams = RaycastParams.new()
 obstacleParams.FilterType = Enum.RaycastFilterType.Exclude
+
+local DEFAULT_AI: SpeciesStats.Behavior = { social = "Familia", roam = 24, flee = 0.5 }
+
+local openParams = OverlapParams.new()
+openParams.FilterType = Enum.RaycastFilterType.Exclude
 
 local function groundAt(p: Vector3): number?
 	local hit = workspace:Raycast(p + Vector3.new(0, 60, 0), Vector3.new(0, -200, 0), groundParams)
@@ -85,6 +100,7 @@ local function refreshObstacleFilter()
 		end
 	end
 	obstacleParams.FilterDescendantsInstances = list
+	openParams.FilterDescendantsInstances = list
 end
 
 local function track(inst: Instance)
@@ -115,7 +131,11 @@ local function track(inst: Instance)
 		-- Root quedaba 5 studs adentro de la loma para siempre.
 		hover = math.max(0, root.Position.Y - (groundAt(root.Position) or root.Position.Y)),
 		rng = rng,
+		ai = stats.ai or DEFAULT_AI,
+		spawnHome = root.Position,
 		hunger = rng:NextNumber(0.5, 1),
+		thirst = rng:NextNumber(0.4, 1),
+		prey = nil,
 		energy = rng:NextNumber(0.5, 1),
 		behavior = "Explorar",
 		since = os.clock(),
@@ -190,12 +210,36 @@ local function perceive(b: Brain): (Model?, number)
 		end
 	end
 	b.lastPlayerDist = bestD
-	local by = b.model:GetAttribute("AtacadoPor") :: string?
-	local at = b.model:GetAttribute("AtacadoEn") :: number?
-	if by and at and os.clock() - at < 12 then
-		local attacker = Players:FindFirstChild(by) :: Player?
-		if attacker and attacker.Character then
-			return attacker.Character, -1 -- -1 = me atacó (amenaza máxima)
+	-- Memoria: las crías se olvidan antes de quién las atacó.
+	local memory = 5 + 9 * b.age
+	local function attackerOf(m: Model): Model?
+		local by = m:GetAttribute("AtacadoPor") :: string?
+		local at = m:GetAttribute("AtacadoEn") :: number?
+		if by and at and os.clock() - at < memory then
+			local attacker = Players:FindFirstChild(by) :: Player?
+			if attacker and attacker.Character then
+				return attacker.Character
+			end
+			local npc = lastHitBy[m]
+			if by == "IA" and npc and npc.Parent and npc.PrimaryPart then
+				return npc
+			end
+		end
+		return nil
+	end
+	local mine = attackerOf(b.model)
+	if mine then
+		return mine, -1 -- -1 = me atacó (amenaza máxima)
+	end
+	-- Alarma del grupo: si atacaron a uno, todos lo tratan como si los hubieran atacado.
+	if b.group and b.ai.social ~= "Solitaria" then
+		for _, m in b.group.members do
+			if m ~= b then
+				local a = attackerOf(m.model)
+				if a then
+					return a, -1
+				end
+			end
 		end
 	end
 	return best, bestD
@@ -223,6 +267,12 @@ local function startBehavior(b: Brain, name: string)
 	b.since = os.clock()
 	b.target = nil
 	b.model:SetAttribute("IA_Estado", name) -- para ver en Studio qué está haciendo
+	if name ~= "Acechar" and name ~= "Cazar" then
+		b.model:SetAttribute("Agazapado", nil)
+	end
+	if name ~= "Cazar" then
+		b.prey = nil
+	end
 	if
 		name ~= "Comer"
 		and name ~= "Excavar"
@@ -239,11 +289,97 @@ local function isYoung(b: Brain): boolean
 	return b.age < 0.75
 end
 
+local function sizeOf(m: Model): number
+	local size = m:GetExtentsSize()
+	return math.max(size.X, size.Z)
+end
+
+-- Presa para una cazadora: la criatura (de jugador o NPC de otro grupo) o el humano más cercano que sea
+-- más chico que ella y esté a la vista.
+local function findPrey(b: Brain, range: number): (Model?, number)
+	local pos = b.root.Position
+	local mySize = sizeOf(b.model)
+	local best, bestD = nil, range
+	local function consider(m: Model?)
+		if not m or m == b.model or not m.PrimaryPart or m:GetAttribute("Postura") == "Enterrado" then
+			return
+		end
+		if b.group and m:GetAttribute("Grupo") == b.group.id then
+			return
+		end
+		if m:FindFirstChild("Capa1") then
+			return -- huevos no
+		end
+		local hum = m:FindFirstChildOfClass("Humanoid")
+		if hum and hum.Health <= 0 then
+			return
+		end
+		local d = flat(m.PrimaryPart.Position - pos).Magnitude
+		if d < bestD and sizeOf(m) < mySize * 0.9 then
+			best, bestD = m, d
+		end
+	end
+	for _, p in Players:GetPlayers() do
+		-- Solo jugadores convertidos en criatura: a los humanos que visitan el zoo no los caza.
+		if p.Character and p.Character:GetAttribute("Species") then
+			consider(p.Character)
+		end
+	end
+	for other in brains do
+		consider(other)
+	end
+	return best, bestD
+end
+
+-- El lugar más abierto entre varios candidatos (lejos de árboles, paredes y cercos).
+local function openSpot(b: Brain, center: Vector3, radius: number): Vector3
+	local best, bestN = center, math.huge
+	for _ = 1, if b.ai.openGround then 4 else 1 do
+		local a = b.rng:NextNumber(0, 2 * math.pi)
+		local r = b.rng:NextNumber(4, math.max(5, radius))
+		local p = center + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
+		local n = 0
+		if b.ai.openGround then
+			local gy = groundAt(p) or p.Y
+			n = #workspace:GetPartBoundsInRadius(Vector3.new(p.X, gy + 3, p.Z), 9, openParams)
+		end
+		if n < bestN then
+			best, bestN = p, n
+		end
+	end
+	return best
+end
+
+-- Orilla del bebedero más cercano, del lado de la criatura.
+local function waterSpot(b: Brain): (Vector3?, Vector3?)
+	local pos = b.root.Position
+	local best, bestD = nil, math.huge
+	for _, w in CollectionService:GetTagged("Bebedero") do
+		if w:IsA("BasePart") then
+			local d = flat(w.Position - pos).Magnitude
+			if d < bestD then
+				best, bestD = w, d
+			end
+		end
+	end
+	if not best or bestD > 160 then
+		return nil, nil
+	end
+	local c = best.Position
+	local dir = flat(pos - c)
+	dir = if dir.Magnitude > 0.1 then dir.Unit else Vector3.xAxis
+	local r = (best:GetAttribute("Radio") :: number? or 10) + 1 + b.bodyLen * 0.35
+	return Vector3.new(c.X, pos.Y, c.Z) + dir * r, c
+end
+
 local function think(b: Brain)
 	local now = os.clock()
 	local threat, td = perceive(b)
 	local attacked = td == -1
-	local perception = 30 * (0.6 + 0.4 * b.scale)
+	-- Las crías ven menos (y piensan más lento, ver el bucle).
+	local perception = 30 * (0.6 + 0.4 * b.scale) * (0.7 + 0.3 * b.age)
+	local ai = b.ai
+	local adult = not isYoung(b)
 	local threatNear = attacked or (threat ~= nil and td < perception)
 	local g = b.group
 	local leader = g and g.leader
@@ -256,6 +392,29 @@ local function think(b: Brain)
 	score.Excavar = if b.hunger < 0.85 then 0.12 else 0
 	score.Descansar = if b.energy < 0.35 then (1 - b.energy) * 0.85 else 0
 	score.Dormir = if b.energy < 0.15 then 1 else 0
+	score.Beber = if b.thirst < 0.5 then (1 - b.thirst) * 0.95 else 0
+	-- Sedentaria: le gusta quedarse echada aunque no esté cansada.
+	if ai.restBias and b.energy < 0.95 then
+		score.Descansar += ai.restBias * (if b.behavior == "Descansar" then 1.6 else 1)
+	end
+	-- Cazadora: acecho agazapada y caza de lo que pase cerca.
+	local prey, preyD = nil, math.huge
+	if ai.hunter and adult then
+		local ambushing = b.behavior == "Acechar"
+		prey, preyD = findPrey(b, perception * (if ambushing then 1.3 else 1))
+		if prey and b.hunger < 0.75 then
+			score.Cazar = if ambushing then 1.25 else 0.95
+		elseif ai.ambush and b.hunger < 0.85 then
+			score.Acechar = 0.3
+		end
+		if b.behavior == "Cazar" and b.prey and b.prey.Parent and now - b.since < 15 then
+			prey = b.prey
+			preyD = flat((b.prey.PrimaryPart :: BasePart).Position - b.root.Position).Magnitude
+			if preyD < perception * 1.6 then
+				score.Cazar = math.max(score.Cazar or 0, 1)
+			end
+		end
+	end
 	if not isLeader and leader then
 		local d = flat(leader.root.Position - b.root.Position).Magnitude
 		local keep = (if isYoung(b) then 6 else 12) * (0.5 + 0.5 * leader.scale)
@@ -272,7 +431,7 @@ local function think(b: Brain)
 		local hum = b.model:FindFirstChildOfClass("Humanoid")
 		local hurt = hum and hum.Health < hum.MaxHealth * 0.35
 		local defendsYoung = false
-		if b.role == "Madre" and g then
+		if adult and g then
 			for _, m in g.members do
 				if m ~= b and isYoung(m) then
 					local tp = (threat.PrimaryPart :: BasePart).Position
@@ -282,12 +441,23 @@ local function think(b: Brain)
 				end
 			end
 		end
+		local flee = ai.flee or 0.5
 		if isYoung(b) then
 			score.Huir = 1.2
-		elseif (defendsYoung or attacked) and not hurt then
+		elseif defendsYoung and not hurt then
 			score.Defender = 1.3
+		elseif attacked and not hurt then
+			-- Atacada: las miedosas (Hermitaño) escapan, las bravas se defienden.
+			if flee >= 0.6 then
+				score.Huir = 1.2
+			else
+				score.Defender = 1.3
+			end
 		elseif attacked or hurt then
 			score.Huir = 1.1
+		elseif not ai.hunter and td < perception * flee * 0.6 then
+			-- Alguien se le vino muy encima: las miedosas se alejan aunque no la ataquen.
+			score.Huir = 0.9
 		end
 		-- Con una amenaza cerca nadie se queda dormido.
 		score.Dormir, score.Descansar = 0, 0
@@ -296,7 +466,12 @@ local function think(b: Brain)
 
 	-- Conductas con duración: no se interrumpen salvo por algo urgente.
 	local current = b.behavior
-	if (current == "Comer" or current == "Excavar") and now < b.until_ and not threatNear then
+	if
+		(current == "Comer" or current == "Excavar" or current == "Beber" or current == "Acechar")
+		and now < b.until_
+		and not threatNear
+		and not (current == "Acechar" and score.Cazar)
+	then
 		return
 	end
 	score[current] = (score[current] or 0) + 0.15
@@ -323,11 +498,17 @@ local function think(b: Brain)
 	local walk, trot, sprint = b.stats.walk * sp, b.stats.walk * 1.4 * sp, b.stats.sprint * sp
 	if best == "Explorar" then
 		if not b.target or flat(b.target - pos).Magnitude < 2 then
+			-- Nómada: al llegar, la casa del grupo se corre hacia donde fue (sin salir de su zona).
+			if ai.nomad and isLeader and b.target then
+				local h = b.home:Lerp(b.target, 0.6)
+				local off = flat(h - b.spawnHome)
+				local maxOff = ai.roam * 1.5
+				b.home = if off.Magnitude > maxOff then b.spawnHome + off.Unit * maxOff else h
+			end
 			-- El líder/solitario explora alrededor de su casa; los demás alrededor del líder.
 			local center = if not isLeader and leader then leader.root.Position else b.home
-			local a = b.rng:NextNumber(0, 2 * math.pi)
-			local r = b.rng:NextNumber(4, if isLeader then 24 else 8)
-			b.target = center + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
+			local roam = ai.roam * (0.5 + 0.5 * b.scale)
+			b.target = openSpot(b, center, if isLeader then roam else math.min(8, roam))
 			b.speed = if b.rng:NextNumber() < 0.15 then trot else walk
 		end
 	elseif best == "Seguir" and leader then
@@ -356,6 +537,51 @@ local function think(b: Brain)
 	elseif best == "Dormir" then
 		setPosture(b, if b.stats.burrow then "Enterrado" else "Durmiendo")
 		b.speed = 0
+	elseif best == "Beber" then
+		local spot, center = waterSpot(b)
+		if not spot or not center then
+			b.thirst = 1 -- sin agua a la vista: que no se quede trabada queriendo tomar
+		elseif flat(spot - pos).Magnitude > 2.5 then
+			b.target = spot
+			b.speed = if b.thirst < 0.2 then trot else walk
+			b.model:SetAttribute("Accion", nil)
+		else
+			-- En la orilla: mirar al agua y tomar un rato.
+			b.target = nil
+			b.speed = 0
+			local look = flat(center - pos)
+			if look.Magnitude > 0.1 then
+				b.root.CFrame = CFrame.lookAt(pos, pos + look)
+			end
+			if b.model:GetAttribute("Accion") ~= "Beber" then
+				b.model:SetAttribute("Accion", "Beber")
+				b.model:SetAttribute("AccionId", (b.model:GetAttribute("AccionId") :: number? or 0) + 1)
+				b.until_ = now + b.rng:NextNumber(5, 8)
+			end
+		end
+	elseif best == "Acechar" then
+		-- Quieta y agazapada; se queda un rato esperando que pase algo.
+		if b.model:GetAttribute("Agazapado") ~= true then
+			b.model:SetAttribute("Agazapado", true)
+			b.until_ = now + b.rng:NextNumber(12, 22)
+		end
+		b.target = nil
+		b.speed = 0
+	elseif best == "Cazar" and prey and prey.PrimaryPart then
+		b.prey = prey
+		local tp = prey.PrimaryPart.Position
+		local rel = b.root.CFrame:PointToObjectSpace(tp)
+		local dist = flat(rel).Magnitude
+		-- Arranca del acecho: los primeros segundos sigue agazapada (se acerca sigilosa).
+		local stalking = now - b.since < 1.5 and dist > b.bodyLen * 2
+		b.model:SetAttribute("Agazapado", if stalking then true else nil)
+		b.target = tp
+		b.speed = if stalking then (b.stats.crouch or walk) * sp else sprint
+		if now >= b.nextAttack and rel.Z < 0 and dist < b.bodyLen * 0.9 + sizeOf(prey) * 0.4 then
+			b.nextAttack = now + (CreatureCombat.attack(b.model, b.stats.frontAttack, "IA") or 1) + 0.4
+			lastHitBy[prey] = b.model
+			b.hunger = math.min(1, b.hunger + 0.12) -- cada mordisco la alimenta un poco
+		end
 	elseif best == "Huir" and threat and b.stats.burrow then
 		-- Lenta para escapar: se entierra y queda intocable hasta que pase el peligro.
 		setPosture(b, "Enterrado")
@@ -417,6 +643,10 @@ local function updateNeeds(b: Brain, dt: number)
 		b.hunger = math.min(1, b.hunger + dt / 8)
 	elseif b.behavior == "Excavar" then
 		b.hunger = math.min(1, b.hunger + dt / 20)
+	end
+	b.thirst = math.max(0, b.thirst - dt / (if running then 110 else 200))
+	if b.behavior == "Beber" and b.model:GetAttribute("Accion") == "Beber" then
+		b.thirst = math.min(1, b.thirst + dt / 5)
 	end
 	if posture == "Durmiendo" then
 		b.energy = math.min(1, b.energy + dt / 25)
@@ -544,7 +774,9 @@ RunService.Heartbeat:Connect(function(dt)
 		local far = b.lastPlayerDist > NEAR_DIST
 		if now >= b.nextThink then
 			think(b)
-			b.nextThink = now + (if far then THINK_FAR else THINK_NEAR) * b.rng:NextNumber(0.8, 1.2)
+			-- Las crías reaccionan más lento.
+			local slow = 1.6 - 0.6 * b.age
+			b.nextThink = now + (if far then THINK_FAR else THINK_NEAR * slow) * b.rng:NextNumber(0.8, 1.2)
 		end
 		updateNeeds(b, dt)
 		if b.lastPlayerDist < SLEEP_DIST then

@@ -268,17 +268,45 @@ local function digZone(parent: Instance, pen: Pen)
 	zone.Parent = parent
 end
 
--- Las cuatro etapas de la especie: una familia (madre adulta con su joven y su cría) junto al huevo.
+-- Bebedero: marca invisible en el centro del laguito; la IA va a su orilla a tomar agua.
+local function waterMark(parent: Instance, pen: Pen)
+	local c = pen.center + POND
+	local mark = block(
+		parent,
+		"Bebedero",
+		V(1, 1, 1),
+		CFrame.new(c.X, POND_RIM, c.Z),
+		Color3.new(0, 0, 1),
+		Enum.Material.SmoothPlastic
+	)
+	mark.Transparency = 1
+	mark.CanCollide = false
+	mark.CanQuery = false
+	mark:SetAttribute("Radio", POND_R)
+	CollectionService:AddTag(mark, "Bebedero")
+end
+
+-- Las etapas de la especie junto al huevo, agrupadas como vive la especie (SpeciesStats.ai.social):
+-- Familia = madre con su joven y su cría; Manada = dos adultas (una líder) con joven y cría; Colonia =
+-- tres adultos con joven y cría; Solitaria = la madre con su cría y la joven por su cuenta.
 -- La IA (server/Creatures/CreatureAI) maneja a las que tienen IA = true.
 local function creatures(parent: Instance, pen: Pen)
 	local c = pen.center
 	local sp = (Species :: any)[pen.species]
+	local stats = SpeciesStats.get(pen.species)
+	local social = if stats and stats.ai then stats.ai.social else "Familia"
 	local list = {
 		{ (Species :: any)[pen.egg], V(-12, 0, -8), 30, 1, nil },
 		{ sp, V(-4, 0, -12), 200, 0, "Cria" },
 		{ sp, V(10, 0, 0), 160, 0.5, "Joven" },
-		{ sp, V(-20, 0, 14), 120, 1, "Madre" },
+		{ sp, V(-20, 0, 14), 120, 1, if social == "Familia" or social == "Solitaria" then "Madre" else "Lider" },
 	}
+	if social == "Manada" or social == "Colonia" then
+		table.insert(list, { sp, V(-28, 0, 2), 100, 1, "Adulto" })
+	end
+	if social == "Colonia" then
+		table.insert(list, { sp, V(-8, 0, 24), 140, 1, "Adulto" })
+	end
 	for _, s in list do
 		local def, off, yaw, age, role = s[1], s[2], s[3], s[4], s[5]
 		local x, z = c.X + off.X, c.Z + off.Z
@@ -291,7 +319,10 @@ local function creatures(parent: Instance, pen: Pen)
 		)
 		if role then
 			model:SetAttribute("IA", true)
-			model:SetAttribute("Grupo", pen.group)
+			-- Solitaria: la joven ya vive sola (sin grupo).
+			if not (social == "Solitaria" and role == "Joven") then
+				model:SetAttribute("Grupo", pen.group)
+			end
 			model:SetAttribute("Rol", role)
 		else
 			-- Huevo: un bloque invisible y fijo que choca, así el jugador no lo atraviesa (no cuesta
@@ -391,6 +422,7 @@ function ZooBuilder.build()
 	for row, pen in PENS do
 		fence(root, pen)
 		digZone(root, pen)
+		waterMark(root, pen)
 		stagePads(root, pen, row)
 		creatures(crit, pen)
 	end

@@ -35,6 +35,19 @@ export type Stats = {
 	runStride: number?, -- multiplica la zancada al trotar/correr (Grieta: zancada de raptor un poco más larga)
 	lieTuck: boolean?, -- acostada con las delanteras recogidas bajo el pecho (Vigía) en vez de estiradas
 	runBonus: { [string]: number }?, -- daño extra de un ataque si viene corriendo (0.8 = +80% a toda velocidad)
+	ai: Behavior?, -- cómo vive como NPC (CreatureAI)
+}
+
+-- Conducta de la especie como NPC (pedido de Lucas 2026-12-02).
+export type Behavior = {
+	social: string, -- "Familia" (madre con sus crías), "Manada", "Colonia" (grupo grande), "Solitaria"
+	roam: number, -- radio que recorre alrededor de su casa (studs, adulta)
+	nomad: boolean?, -- la casa se va corriendo: el grupo viaja
+	openGround: boolean?, -- prefiere el pasto abierto, lejos de árboles y paredes
+	ambush: boolean?, -- caza al acecho: se agazapa quieta y salta sobre lo que pasa cerca
+	hunter: boolean?, -- con hambre ataca a otras criaturas y jugadores más chicos que ella
+	restBias: number?, -- ganas de descansar aunque no esté cansada (sedentaria: alto)
+	flee: number?, -- 0..1: qué tan rápido huye un adulto (más alto = más miedosa)
 }
 
 local SpeciesStats: { [string]: Stats } = {
@@ -58,6 +71,8 @@ local SpeciesStats: { [string]: Stats } = {
 		primary = "Coletazo",
 		secondary = "Cabezazo",
 		frontAttack = "Cabezazo",
+		-- En familia (madre, joven y cría), pastando en el pasto abierto.
+		ai = { social = "Familia", roam = 24, openGround = true, flee = 0.5 },
 	},
 	-- Especie 2: cazadora liviana y atlética; su arma es la boca en estrella.
 	Grieta = {
@@ -85,6 +100,8 @@ local SpeciesStats: { [string]: Stats } = {
 		primary = "Mordisco",
 		secondary = "Abalanzarse",
 		frontAttack = "Mordisco",
+		-- Carroñera/cazadora nómada en manada; caza al acecho agazapada en el pasto.
+		ai = { social = "Manada", roam = 40, nomad = true, ambush = true, hunter = true, flee = 0.4 },
 	},
 	-- Especie 3: acorazada, lenta y resistente; se entierra y queda intocable.
 	Hermitano = {
@@ -108,6 +125,8 @@ local SpeciesStats: { [string]: Stats } = {
 		primary = "Pinzazo",
 		secondary = "Empujon",
 		frontAttack = "Pinzazo",
+		-- Sedentario en grupos grandes; descansa mucho y se entierra ante el peligro.
+		ai = { social = "Colonia", roam = 9, restBias = 0.35, flee = 0.8 },
 		burrow = true,
 		armor = 0.6, -- el caparazón aguanta rasguños y golpes
 		sizeRange = { 0.5, 1.8 }, -- adultos de ~7 a ~25 studs (2 a 7 m)
@@ -140,6 +159,8 @@ local SpeciesStats: { [string]: Stats } = {
 		-- Descansa echada como Musgo pero con las delanteras recogidas bajo el pecho y las traseras muy
 		-- flexionadas hasta apoyar el torso (Lucas 2026-12-02; reemplaza la pose sentada de caballo).
 		lieTuck = true,
+		-- Solitaria o con su cría; patea a lo que se le acerque por atrás.
+		ai = { social = "Solitaria", roam = 30, flee = 0.2 },
 	},
 }
 
