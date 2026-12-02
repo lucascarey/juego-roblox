@@ -402,7 +402,9 @@ local function think(b: Brain)
 	if ai.hunter and adult then
 		local ambushing = b.behavior == "Acechar"
 		prey, preyD = findPrey(b, perception * (if ambushing then 1.3 else 1))
-		if prey and b.hunger < 0.75 then
+		-- Con hambre caza lo que pase; sin hambre, solo lo muy chico que se le acerca (oportunista).
+		local easy = prey ~= nil and sizeOf(prey) < sizeOf(b.model) * 0.6 and preyD < perception * 0.6
+		if prey and (b.hunger < 0.75 or easy) then
 			score.Cazar = if ambushing then 1.25 else 0.95
 		elseif ai.ambush and b.hunger < 0.85 then
 			score.Acechar = 0.3
@@ -463,6 +465,10 @@ local function think(b: Brain)
 		score.Dormir, score.Descansar = 0, 0
 	end
 	b.threat = threat
+	-- Para ver en Studio cómo está (Propiedades > Atributos).
+	b.model:SetAttribute("IA_Hambre", math.floor(b.hunger * 100) / 100)
+	b.model:SetAttribute("IA_Sed", math.floor(b.thirst * 100) / 100)
+	b.model:SetAttribute("IA_Energia", math.floor(b.energy * 100) / 100)
 
 	-- Conductas con duración: no se interrumpen salvo por algo urgente.
 	local current = b.behavior
