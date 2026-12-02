@@ -79,6 +79,10 @@ local function folder(name: string): Folder
 	return f
 end
 
+local function lerp(a: number, b: number, t: number): number
+	return a + (b - a) * t
+end
+
 -- Altura del pasto dentro del corral: lomas suaves, un par de montículos y un escalón,
 -- todo bajando a 0 cerca del cerco.
 local function height(pen: Pen, x: number, z: number): number
@@ -102,10 +106,6 @@ local function height(pen: Pen, x: number, z: number): number
 	local bowl = math.clamp((POND_R + 4 - pd) / 6, 0, 1)
 	bowl = bowl * bowl * (3 - 2 * bowl)
 	return lerp(h, -POND_DEPTH, bowl)
-end
-
-local function lerp(a: number, b: number, t: number): number
-	return a + (b - a) * t
 end
 
 local function terrain(pen: Pen)
