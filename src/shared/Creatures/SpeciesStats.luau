@@ -31,7 +31,7 @@ export type Stats = {
 	youngSpeed: number?, -- velocidad de la cría respecto de la adulta (default 0.55)
 	restPose: string?, -- "Sentada": descansa y duerme sentada sobre las ancas (Vigía) en vez de acostarse
 	canJump: boolean?, -- false = no salta (pesado: Hermitaño)
-	pounce: boolean?, -- clic derecho mantenido: salto cargado con agarre (Grieta)
+	pounce: boolean?, -- clic izquierdo mantenido: salto cargado con agarre; sin control en el aire (Grieta)
 	runStride: number?, -- multiplica la zancada al trotar/correr (Grieta: zancada de raptor un poco más larga)
 	lieTuck: boolean?, -- acostada con las delanteras recogidas bajo el pecho (Vigía) en vez de estiradas
 	runBonus: { [string]: number }?, -- daño extra de un ataque si viene corriendo (0.8 = +80% a toda velocidad)
@@ -139,7 +139,7 @@ local SpeciesStats: { [string]: Stats } = {
 	Vigia = {
 		walk = 7, -- patas largas: pasos largos y pausados
 		sprint = 24,
-		jumpPower = 26, -- patas largas: salta alto (Lucas 2026-12-02; con 16 casi no despegaba)
+		jumpPower = 31, -- patas largas: salta alto (Lucas 2026-12-02: con 16 casi no despegaba; 26 aún poco)
 		jumpGravity = 0.7,
 		jumpForward = 8,
 		maxHealth = 170,

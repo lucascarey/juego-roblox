@@ -715,9 +715,8 @@ function CreatureAnimator:_locomotion(dt: number)
 		-- dos patas quedan clavadas adelante en la presa.
 		local pz = self.pounceW and self.pounceW.x or 0
 		if pz > 0.01 then
-			local latched = self.latched == true
-			hipA = lerp(hipA, if latched then 1.3 else 1.05, pz)
-			kneeA = lerp(kneeA, if latched then -1.0 else -0.45, pz)
+			hipA = lerp(hipA, self.pounceHip.x, pz)
+			kneeA = lerp(kneeA, self.pounceKnee.x, pz)
 			kick = math.max(kick, pz) -- sin pies fijos al piso
 		end
 		-- El pisotón, la coz y el salto con agarre cambian la cadera después de calcularla: recalcular.
@@ -1167,7 +1166,8 @@ function CreatureAnimator:_chains(dt: number)
 				elseif c.fix then
 					c.fix[i] = 0 -- de pie: sin corrección
 				end
-				wave += 0.75 * pose.sleep.x -- se enrosca al costado del cuerpo, hasta la cabeza
+				-- Se enrosca al costado del cuerpo, hasta la cabeza (Vigía no: dormida sólo baja la cabeza).
+				wave += if self.lieTuck then 0 else 0.75 * pose.sleep.x
 			elseif c.crin then
 				-- Corriendo, las colas de crin se estiran rectas hacia atrás (deshacen su curva de reposo), como la
 				-- cola de Grieta; con la inercia se iban hacia adelante (medido: 2.7 studs delante del anca).
@@ -1353,11 +1353,46 @@ function CreatureAnimator:_action(dt: number): (number, ActionOut)
 	step(self.chargeW, if model:GetAttribute("Cargando") then 1 else 0, 3, 1, dt)
 	if self.chargeW.x > 0.01 then
 		self.tailYaw += math.sin(self.t * 7) * 0.6 * self.chargeW.x
+		-- Y se agacha sobre las patas, lista para despegar.
+		self.jumpCrouch = math.max(self.jumpCrouch, 0.8 * self.chargeW.x)
 	end
-	-- Salto con agarre: pose de patas adelante en el vuelo y mientras está agarrada a la presa.
+	-- Salto con agarre (Lucas 2026-12-02): una pose por fase.
+	--   despegue: las patas se estiran atrás de golpe (empujan) y la nariz sube;
+	--   en el aire: subiendo, patas recogidas contra el pecho; bajando, estiradas adelante con las garras;
+	--   cae al suelo sin presa: se agacha amortiguando y se levanta; cae sobre una presa: queda agarrada.
 	self.latched = model:GetAttribute("Agarrado") ~= nil
 	self.pounceW = self.pounceW or newSpring()
-	step(self.pounceW, if self.latched or name == "Abalanzarse" then 1 else 0, 4, 1, dt)
+	self.pounceHip = self.pounceHip or newSpring()
+	self.pounceKnee = self.pounceKnee or newSpring()
+	local air = self.pose.air.x
+	local pouncing = name == "Abalanzarse" and self.pounceLanded ~= id
+	if pouncing and air > 0.5 then
+		self.pounceFlew = id
+	elseif pouncing and self.pounceFlew == id and air < 0.5 and not self.latched then
+		self.pounceLanded, self.pounceLandT = id, self.t
+		pouncing = false
+	end
+	local landK = if self.pounceLandT then self.t - self.pounceLandT else math.huge
+	local landing = not pouncing and not self.latched and landK < 0.55
+	local hipT, kneeT, pitchT, neckT = 0, 0, 0, 0
+	if self.latched then
+		hipT, kneeT, pitchT, neckT = 1.3, -1.0, 0.35, -0.45
+	elseif pouncing and a.t < 0.35 and self.pounceFlew ~= id then
+		hipT, kneeT, pitchT, neckT = -0.6, -0.1, 0.3, 0.35 -- despegue
+	elseif pouncing then
+		local up = math.clamp(0.5 + self.vy * 0.06, 0, 1) -- 1 subiendo, 0 bajando
+		hipT, kneeT = lerp(1.05, 1.45, up), lerp(-0.45, -2.0, up)
+		pitchT, neckT = lerp(-0.05, 0.15, up), lerp(-0.25, 0.2, up)
+	elseif landing then
+		-- Golpe del piso enseguida y se levanta despacio.
+		local env = if landK < 0.12 then 1 else 1 - smooth((landK - 0.12) / 0.43)
+		hipT, kneeT, pitchT, neckT = 0.8, -1.8, -0.2 * env, -0.3 * env
+		self.jumpCrouch = math.max(self.jumpCrouch, env)
+	end
+	step(self.pounceW, if self.latched or pouncing or landing then 1 else 0, if landing then 3 else 5, 1, dt)
+	step(self.pounceHip, hipT, 9, 0.8, dt)
+	step(self.pounceKnee, kneeT, 9, 0.8, dt)
+	self.pounceOut = { pitch = pitchT, neck = neckT }
 	if self.whipTrail and name ~= "Coletazo" then
 		self.whipTrail.Enabled = false
 	end
@@ -1476,8 +1511,9 @@ function CreatureAnimator:_action(dt: number): (number, ActionOut)
 		if not out.petal then
 			out.petal = lerp(-0.75, 0.45, pz * (if self.latched then 0.5 else 1))
 		end
-		out.neckPitch += (if self.latched then -0.45 else 0.15) * pz
-		out.kickPitch += (if self.latched then 0.35 else 0.1) * pz
+		local po = self.pounceOut or { pitch = 0, neck = 0 }
+		out.neckPitch += po.neck * pz
+		out.kickPitch += po.pitch * pz
 	end
 	return a.eat.x, out
 end
@@ -1586,7 +1622,8 @@ function CreatureAnimator:update(dt: number)
 		-- Dormida baja y se recuesta de costado. Patas largas (Vigía, L > 5): el cuerpo es alto y ancho y la
 		-- esquina de la panza quedaba 0.85 bajo el piso; se queda más arriba.
 		-- shortcut: corrección fija por largo de pata, medir la esquina real si aparece otra especie así.
-		- (if self.biped or self.sit then 0 elseif L > 5 then -0.5 else 0.1 * L) * sleep
+		-- Vigía (lieTuck): dormida queda igual que echada; sólo baja la cabeza (Lucas 2026-12-02).
+		- (if self.biped or self.sit or self.lieTuck then 0 elseif L > 5 then -0.5 else 0.1 * L) * sleep
 	-- Se inclina un poco hacia adelante al trotar; al galopar se mece adelante-atrás.
 	local bodyPitch = -0.04 * trot * move + gp * 0.06 * gallop + 0.42 * act.rear + act.kickPitch
 	-- Sentada: el anca baja y el cuerpo se levanta adelante (gira alrededor del anca).
@@ -1596,7 +1633,7 @@ function CreatureAnimator:update(dt: number)
 		bodyPitch += sitK * self.sit.pitch
 	end
 	-- Sentada no se recuesta de costado ni gira la cabeza hacia la cola al dormir.
-	local sleepSide = if self.sit then 0 else sleep
+	local sleepSide = if self.sit or self.lieTuck then 0 else sleep
 	-- En el aire la nariz sigue la trayectoria: arriba al subir, abajo al caer.
 	step(self.airPitch, math.clamp(self.vy * 0.025, -0.3, 0.35) * air, 3, 1, dt)
 	bodyPitch += self.airPitch.x
@@ -1701,7 +1738,10 @@ function CreatureAnimator:update(dt: number)
 		-- Acostada baja un poco la cabeza; dormida dobla el cuello hacia abajo y deja la cabeza
 		-- horizontal, apoyada en el suelo.
 		local fold = if long
-			then table.create(n - 1, -(0.1 * rest + (if self.sit then 0.5 else 1.4) * sleep) / (n - 1))
+			then table.create(
+				n - 1,
+				-(0.1 * rest + (if self.sit then 0.5 elseif self.lieTuck then 0.95 else 1.4) * sleep) / (n - 1)
+			)
 			elseif n >= 3 then {
 				-(0.2 * rest + 1.0 * sleep),
 				-(0.1 * rest + 0.5 * sleep),
@@ -1712,7 +1752,11 @@ function CreatureAnimator:update(dt: number)
 			-- La cabeza no queda mirando hacia atrás al comer; en el mazazo pega con la frente (sin esto las
 			-- antenas apuntaban al piso y lo atravesaban).
 			-- Sentada durmiendo: el cuello baja un poco y la cabeza (el cuerno) queda colgando.
-			fold[n] = 0.05 * rest + (if self.sit then -0.9 else 1.2) * sleep + 1.43 * eat - 0.55 * act.neckPitch
+			-- Vigía echada durmiendo: el cuello se dobla adelante y la cabeza cae (no se apoya en el suelo).
+			fold[n] = 0.05 * rest
+				+ (if self.sit then -0.9 elseif self.lieTuck then -0.35 else 1.2) * sleep
+				+ 1.43 * eat
+				- 0.55 * act.neckPitch
 		end
 		for i, motor in self.neck do
 			local w = weights[i] or 0

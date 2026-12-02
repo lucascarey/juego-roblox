@@ -230,6 +230,7 @@ type State = {
 	charge0: number?, -- salto con agarre (Grieta): cuándo empezó a cargar
 	leapPush: number?, -- empuje hacia adelante del salto en curso (si no, el de la especie)
 	wasLatched: boolean,
+	airVel: Vector3?, -- sin control en el aire (Grieta): velocidad horizontal con la que despegó
 	drinking: boolean?, -- E apretada sobre el agua
 	eating: boolean?, -- E apretada sobre el pasto (herbívoras)
 	rightPos: Vector2?,
@@ -293,16 +294,18 @@ local function onCharacter(ch: Model)
 	refreshStats()
 	ch:GetAttributeChangedSignal("Crecio"):Connect(refreshStats)
 	guideDesc[3].Text = if stats.canJump == false then "Levantarse (no salta: es pesado)" else "Saltar / levantarse"
-	guideDesc[4].Text = stats.primary
-	guideDesc[5].Text = if stats.pounce
-		then "Salto con agarre (mantener: carga)"
-		else stats.secondary .. " (clic corto)"
+	-- Grieta: clic izquierdo carga el salto y el derecho muerde (Lucas 2026-12-02: con el derecho, al
+	-- girar la cámara se cargaba el salto solo).
+	guideDesc[4].Text = if stats.pounce then "Salto con agarre (mantener: carga)" else stats.primary
+	guideDesc[5].Text = if stats.pounce then stats.primary .. " (clic corto)" else stats.secondary .. " (clic corto)"
 	guideDesc[7].Text = if stats.crouch then "Agazaparse (sigiloso, lento)" else "—"
 	-- Las que se entierran: Z es su único descanso.
 	guideDesc[8].Text = if stats.burrow then "Enterrarse (intocable, regenera)" else "Acostarse (regenera vida)"
 	guideDesc[9].Text = if stats.burrow then "—" else "Dormir (regenera más)"
 	-- El salto de Roblox es instantáneo: se apaga y se hace a mano (carga con las traseras, despegue).
 	hum.JumpPower = 0
+	-- El agua se camina por adentro, por el fondo (Lucas 2026-12-02: nadando quedaba arriba como un piso).
+	hum:SetStateEnabled(Enum.HumanoidStateType.Swimming, false)
 	-- En el aire, menos gravedad: el arco dura más y se siente pesado (la gravedad de Roblox es ~5 veces
 	-- la real y hace todo muy rápido).
 	local root = ch.PrimaryPart :: BasePart
@@ -338,21 +341,6 @@ local function sendLook(s: State, force: boolean?)
 	if look and (force or (look - s.lookSent).Magnitude > 0.05) then
 		s.lookSent, s.lookAt = look, os.clock()
 		input:FireServer("Mirar", look)
-	end
-end
-
--- Atacando hacia donde mira la cámara: si la cámara quedó más atrás de lo que gira el cuello, el cuerpo
--- se da vuelta lo que falta (la cabeza llega hasta ±1.3 rad sola).
-local AIMED = { Mordisco = true, Cabezazo = true, Mazazo = true }
-local function faceCamera(s: State, kind: string)
-	local look = lookOf(s)
-	local root = s.model.PrimaryPart
-	if not AIMED[kind] or not look or not root then
-		return
-	end
-	local extra = look.X - math.clamp(look.X, -0.9, 0.9)
-	if math.abs(extra) > 0.01 then
-		root.CFrame *= CFrame.Angles(0, extra, 0)
 	end
 end
 
@@ -446,20 +434,19 @@ UserInputService.InputBegan:Connect(function(io, processed)
 	elseif io.KeyCode == Enum.KeyCode.E then
 		input:FireServer("Accion", "Excavar")
 		s.lockedUntil = os.clock() + 2.5 -- quieta mientras excava
-	elseif io.UserInputType == Enum.UserInputType.MouseButton1 then
-		faceCamera(s, s.stats.primary)
-		sendLook(s, true)
-		input:FireServer("Accion", s.stats.primary)
-	elseif io.UserInputType == Enum.UserInputType.MouseButton2 and s.stats.pounce then
-		-- Salto con agarre: agarrada, clic derecho la suelta; si no, mantener carga la barra.
+	elseif io.UserInputType == Enum.UserInputType.MouseButton1 and s.stats.pounce then
+		-- Salto con agarre: agarrada, clic izquierdo la suelta; si no, mantener carga la barra.
 		if s.model:GetAttribute("Agarrado") then
 			input:FireServer("Soltar")
 		else
 			s.charge0 = os.clock()
 			input:FireServer("Carga", true)
 		end
+	elseif io.UserInputType == Enum.UserInputType.MouseButton1 then
+		sendLook(s, true)
+		input:FireServer("Accion", s.stats.primary)
 	elseif io.UserInputType == Enum.UserInputType.MouseButton2 then
-		-- Se decide al soltar: clic corto = cabezazo, arrastrar = girar la cámara.
+		-- Se decide al soltar: clic corto = ataque (cabezazo; Grieta, mordisco), arrastrar = girar la cámara.
 		s.rightDown = os.clock()
 		s.rightPos = UserInputService:GetMouseLocation()
 	end
@@ -509,7 +496,7 @@ UserInputService.InputEnded:Connect(function(io)
 		input:FireServer("Comer", false)
 		return
 	end
-	if s and s.charge0 and io.UserInputType == Enum.UserInputType.MouseButton2 then
+	if s and s.charge0 and io.UserInputType == Enum.UserInputType.MouseButton1 then
 		local k = math.clamp((os.clock() - s.charge0) / CHARGE_TIME, 0.1, 1)
 		s.charge0 = nil
 		if os.clock() < s.lockedUntil then
@@ -527,9 +514,8 @@ UserInputService.InputEnded:Connect(function(io)
 	s.rightDown = nil
 	local busy = s.model:GetAttribute("Postura") ~= nil or os.clock() < s.lockedUntil
 	if held < 0.25 and moved < 8 and not busy then
-		faceCamera(s, s.stats.secondary)
 		sendLook(s, true)
-		input:FireServer("Accion", s.stats.secondary)
+		input:FireServer("Accion", if s.stats.pounce then s.stats.primary else s.stats.secondary)
 	end
 end)
 
@@ -595,6 +581,26 @@ RunService.RenderStepped:Connect(function(dt)
 		else
 			s.leapUntil = nil
 			s.leapPush = nil
+		end
+	end
+	-- Grieta no se maneja en el aire (Lucas 2026-12-02): el vuelo sigue la dirección del despegue y
+	-- el cuerpo no gira. Durante el empuje del salto, sólo cuenta lo que va hacia adelante.
+	if stats.pounce and leapRoot and s.model:GetAttribute("Agarrado") == nil then
+		local st = hum:GetState()
+		local flying = st == Enum.HumanoidStateType.Jumping or st == Enum.HumanoidStateType.Freefall
+		hum.AutoRotate = not flying
+		if flying then
+			local v = leapRoot.AssemblyLinearVelocity
+			if s.leapUntil and s.leapDir then
+				local d = s.leapDir :: Vector3
+				s.airVel = d * math.max(0, Vector3.new(v.X, 0, v.Z):Dot(d))
+			else
+				s.airVel = s.airVel or Vector3.new(v.X, 0, v.Z)
+			end
+			local h = s.airVel :: Vector3
+			leapRoot.AssemblyLinearVelocity = Vector3.new(h.X, v.Y, h.Z)
+		else
+			s.airVel = nil
 		end
 	end
 	local lift = s.model.PrimaryPart and s.model.PrimaryPart:FindFirstChild("GravedadSalto") :: VectorForce?

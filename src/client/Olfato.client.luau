@@ -17,7 +17,7 @@ local MAX_MARKS = 30 -- Roblox dibuja como mucho 31 Highlights a la vez
 local FADE = 0.45 -- segundos para entrar / salir
 -- Oscuridad: con la exposición (no con el brillo de la corrección de color) el mundo se oscurece pero
 -- los Highlight, que no reciben luz, siguen blancos. El ciclo día/noche no toca la exposición.
-local EXPOSURE = -2.6
+local EXPOSURE = -1.8 -- Lucas 2026-12-02: con -2.6 quedaba demasiado oscuro
 -- Cuánto deja pasar cada cosa que tapa: el terreno casi nada, una pieza opaca (tronco, pared, mata)
 -- poco, y una pieza medio transparente (pasto, hojas) más.
 local THROUGH_TERRAIN = 0.12
@@ -73,7 +73,7 @@ local function newMark(model: Model): Mark?
 	end
 	local h = Instance.new("Highlight")
 	h.FillColor = Color3.new(1, 1, 1)
-	h.OutlineColor = Color3.new(1, 1, 1)
+	h.OutlineTransparency = 1 -- sin contorno: sólo la figura blanca
 	h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
 	h.Adornee = model
 	h.Parent = gui
@@ -257,7 +257,7 @@ RunService.RenderStepped:Connect(function(dt)
 	cc.Contrast = 0.2 * e
 	cc.TintColor = Color3.new(1, 1, 1):Lerp(Color3.fromRGB(205, 210, 225), e)
 	Lighting.ExposureCompensation = baseExposure + EXPOSURE * e
-	vineta.ImageTransparency = 1 - e
+	vineta.ImageTransparency = 1 - 0.75 * e
 	for model, m in marks do
 		local d = dists[model] or RANGE
 		-- Se apaga de a poco con la distancia (a un cuarto del alcance ya empieza a bajar).
@@ -266,8 +266,9 @@ RunService.RenderStepped:Connect(function(dt)
 		m.vis += (m.visTarget - m.vis) * (1 - math.exp(-dt * 6))
 		local w = (if isCorpse(model) then 0.55 else 1) * near * m.vis * e
 		local pulse = 0.85 + 0.15 * math.sin(now * 2.2 + m.phase)
-		m.highlight.FillTransparency = 1 - 0.8 * w * pulse
-		m.highlight.OutlineTransparency = 1 - w
+		-- Figuras blancas lisas, sin contorno (Lucas 2026-12-02): más tenues lejos o tapadas.
+		m.highlight.FillTransparency = 1 - 0.9 * w * pulse
+		m.highlight.OutlineTransparency = 1
 		m.highlight:SetAttribute("Visible", math.floor(m.vis * 100) / 100) -- para pruebas
 	end
 

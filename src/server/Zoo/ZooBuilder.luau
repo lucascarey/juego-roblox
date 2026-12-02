@@ -64,10 +64,11 @@ local EDGE = 12 -- franja junto al cerco que queda plana
 -- Laguito para beber y zona de excavación de cada corral (posición relativa al centro, lejos de las lomas).
 local POND = V(-45, 0, -28)
 local POND_R = 11
--- El terreno va en celdas de 4 studs y cada celda tiene un solo material: el agua ocupa la capa de 0 a 4
--- (el fondo es el pasto hasta y = 0, a ras del baseplate) y el bordo alrededor sube a 5.
-local POND_FLOOR = 0
-local POND_RIM = 5
+-- Pozo en el suelo (Lucas 2026-12-02; antes era un laguito sobre un bordo): el pasto baja en hondonada
+-- hasta POND_FLOOR y el agua llega hasta POND_LEVEL, un poco bajo el piso. El agua va como líquido
+-- aparte del sólido (canal LiquidOccupancy) para que llene la hondonada sin escalones de 4 studs.
+local POND_FLOOR = -4
+local POND_LEVEL = -1
 local DIG = V(22, 0, -38)
 local FLOOR_DEPTH = 12
 
@@ -104,13 +105,9 @@ local function height(pen: Pen, x: number, z: number): number
 	h += 2.5 * inX * inZ
 	-- Sin pozos bajo el nivel del borde: abajo está el baseplate y se vería.
 	h = math.max(0, h) * fade
-	-- Laguito: una hondonada redonda dentro de un bordo un poco más alto. Todo queda arriba de y = 0: más
-	-- abajo está el baseplate (tapaba el agua y se veía gris en el fondo).
+	-- Pozo: una hondonada redonda bajo el nivel del piso (el baseplate tiene un hueco en cada corral).
 	local pd = math.sqrt((lx - POND.X) ^ 2 + (lz - POND.Z) ^ 2)
-	local berm = math.clamp((POND_R + 10 - pd) / 6, 0, 1)
-	berm = berm * berm * (3 - 2 * berm)
-	h = math.max(h, POND_RIM * berm)
-	local bowl = math.clamp((POND_R + 3 - pd) / 5, 0, 1)
+	local bowl = math.clamp((POND_R + 3 - pd) / 7, 0, 1)
 	bowl = bowl * bowl * (3 - 2 * bowl)
 	return lerp(h, POND_FLOOR, bowl)
 end
@@ -121,30 +118,31 @@ local function terrain(pen: Pen)
 	local minC = V(pen.center.X - hx, -FLOOR_DEPTH, pen.center.Z - hz)
 	local nx, nz = PEN_SIZE.X / VOXEL, PEN_SIZE.Z / VOXEL
 	local ny = (FLOOR_DEPTH + 20) / VOXEL
-	local mats, occ = {}, {}
+	local mats, occ, liquid = {}, {}, {}
 	for ix = 1, nx do
-		mats[ix], occ[ix] = {}, {}
+		mats[ix], occ[ix], liquid[ix] = {}, {}, {}
 		for iy = 1, ny do
-			mats[ix][iy], occ[ix][iy] = {}, {}
+			mats[ix][iy], occ[ix][iy], liquid[ix][iy] = {}, {}, {}
 		end
 		for iz = 1, nz do
 			local x = minC.X + (ix - 0.5) * VOXEL
 			local z = minC.Z + (iz - 0.5) * VOXEL
 			local h = height(pen, x, z)
-			local inPond = math.sqrt((x - pen.center.X - POND.X) ^ 2 + (z - pen.center.Z - POND.Z) ^ 2) < POND_R + 1
+			local inPond = math.sqrt((x - pen.center.X - POND.X) ^ 2 + (z - pen.center.Z - POND.Z) ^ 2) < POND_R + 5
 			for iy = 1, ny do
 				local bottom = minC.Y + (iy - 1) * VOXEL
 				local o = math.clamp((h - bottom) / VOXEL, 0, 1)
 				mats[ix][iy][iz] = if o > 0 then Enum.Material.Grass else Enum.Material.Air
 				occ[ix][iy][iz] = o
-				if inPond and bottom == 0 then
-					mats[ix][iy][iz], occ[ix][iy][iz] = Enum.Material.Water, 1
-				end
+				-- El agua llena hasta POND_LEVEL lo que el pasto deja libre en la hondonada.
+				liquid[ix][iy][iz] = if inPond and h < POND_LEVEL
+					then math.clamp((POND_LEVEL - bottom) / VOXEL, 0, 1)
+					else 0
 			end
 		end
 	end
 	local region = Region3.new(minC, minC + V(nx, ny, nz) * VOXEL)
-	t:WriteVoxels(region, VOXEL, mats, occ)
+	t:WriteVoxelChannels(region, VOXEL, { SolidMaterial = mats, SolidOccupancy = occ, LiquidOccupancy = liquid })
 end
 
 local function block(parent: Instance, name: string, size: Vector3, cf: CFrame, color: Color3, mat: Enum.Material)
@@ -161,16 +159,50 @@ local function block(parent: Instance, name: string, size: Vector3, cf: CFrame, 
 	return p
 end
 
--- Baseplate: una losa grande; adentro de los corrales el pasto queda por encima y la tapa.
+-- Baseplate: una losa grande con un hueco en cada corral (ahí el piso es todo terreno, y el pozo de agua
+-- baja más que y = 0). Se arma en rectángulos: grilla con los bordes de la losa y de los corrales, sin las
+-- celdas de adentro de un corral, juntando las celdas seguidas de cada columna.
 local function baseplate(parent: Instance)
-	block(
-		parent,
-		"Baseplate",
-		V(1024, 16, 1024),
-		CFrame.new((PENS[1].center.X + PENS[#PENS].center.X) / 2, -8, 80), -- centrada bajo todos los corrales
-		Color3.fromRGB(99, 95, 98),
-		Enum.Material.SmoothPlastic
-	)
+	local cx, cz, half = (PENS[1].center.X + PENS[#PENS].center.X) / 2, 80, 512
+	local xs, zs = { cx - half, cx + half }, { cz - half, cz + half }
+	for _, pen in PENS do
+		table.insert(xs, pen.center.X - PEN_SIZE.X / 2)
+		table.insert(xs, pen.center.X + PEN_SIZE.X / 2)
+		table.insert(zs, pen.center.Z - PEN_SIZE.Z / 2)
+		table.insert(zs, pen.center.Z + PEN_SIZE.Z / 2)
+	end
+	table.sort(xs)
+	table.sort(zs)
+	local function inPen(x: number, z: number): boolean
+		for _, pen in PENS do
+			if math.abs(x - pen.center.X) < PEN_SIZE.X / 2 and math.abs(z - pen.center.Z) < PEN_SIZE.Z / 2 then
+				return true
+			end
+		end
+		return false
+	end
+	for i = 1, #xs - 1 do
+		local x0, x1 = xs[i], xs[i + 1]
+		local z0: number? = nil
+		for j = 1, #zs do
+			local solid = j < #zs and x1 - x0 > 0.01 and zs[j + 1] - zs[j] > 0.01
+				and not inPen((x0 + x1) / 2, (zs[j] + zs[j + 1]) / 2)
+			if solid and not z0 then
+				z0 = zs[j]
+			elseif not solid and z0 then
+				local zEnd = zs[j]
+				block(
+					parent,
+					"Baseplate",
+					V(x1 - x0, 16, zEnd - z0),
+					CFrame.new((x0 + x1) / 2, -8, (z0 + zEnd) / 2),
+					Color3.fromRGB(99, 95, 98),
+					Enum.Material.SmoothPlastic
+				)
+				z0 = nil
+			end
+		end
+	end
 end
 
 -- Cerco de madera en bloques: postes cada 8 studs y dos travesaños.
@@ -275,7 +307,7 @@ local function waterMark(parent: Instance, pen: Pen)
 		parent,
 		"Bebedero",
 		V(1, 1, 1),
-		CFrame.new(c.X, POND_RIM, c.Z),
+		CFrame.new(c.X, POND_LEVEL, c.Z),
 		Color3.new(0, 0, 1),
 		Enum.Material.SmoothPlastic
 	)
