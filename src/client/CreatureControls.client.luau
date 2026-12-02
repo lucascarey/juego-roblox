@@ -125,7 +125,7 @@ local GUIDE = {
 	{ "Espacio", "Saltar / levantarse" },
 	{ "Clic izq", "Coletazo" },
 	{ "Clic der", "Cabezazo (clic corto)" },
-	{ "E", "Excavar" },
+	{ "E", "Excavar / beber (sobre agua)" },
 	{ "C", "Agazaparse (sigiloso, lento)" },
 	{ "Z", "Acostarse (regenera vida)" },
 	{ "Z otra vez", "Dormir (regenera más)" },
@@ -221,6 +221,7 @@ type State = {
 	charge0: number?, -- salto con agarre (Grieta): cuándo empezó a cargar
 	leapPush: number?, -- empuje hacia adelante del salto en curso (si no, el de la especie)
 	wasLatched: boolean,
+	drinking: boolean?, -- E apretada sobre el agua
 	rightPos: Vector2?,
 	lookSent: Vector2,
 	lookAt: number,
@@ -335,6 +336,24 @@ local function faceCamera(s: State, kind: string)
 	end
 end
 
+-- ¿Hay agua debajo de la cabeza (o del pecho)? Los rayos normales sí ven el agua del terreno.
+local waterParams = RaycastParams.new()
+waterParams.FilterType = Enum.RaycastFilterType.Include
+waterParams.FilterDescendantsInstances = { workspace.Terrain }
+waterParams.IgnoreWater = false
+local function overWater(s: State): boolean
+	for _, name in { "Head", "Chest", "Rear" } do
+		local p = s.model:FindFirstChild(name) :: BasePart?
+		if p then
+			local hit = workspace:Raycast(p.Position + Vector3.new(0, 1, 0), Vector3.new(0, -20, 0), waterParams)
+			if hit and hit.Material == Enum.Material.Water then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 local function standUp(s: State)
 	local posture = s.model:GetAttribute("Postura")
 	if not posture or os.clock() < s.lockedUntil then
@@ -379,6 +398,10 @@ UserInputService.InputBegan:Connect(function(io, processed)
 			s.model:SetAttribute("SaltoEn", os.clock()) -- la animación local arranca ya
 			input:FireServer("Accion", "Saltar") -- para que los demás vean la carga
 		end
+	elseif io.KeyCode == Enum.KeyCode.E and overWater(s) then
+		-- Sobre el agua, E bebe mientras se mantenga apretada.
+		s.drinking = true
+		input:FireServer("Beber", true)
 	elseif io.KeyCode == Enum.KeyCode.E then
 		input:FireServer("Accion", "Excavar")
 		s.lockedUntil = os.clock() + 2.5 -- quieta mientras excava
@@ -435,6 +458,11 @@ end
 
 UserInputService.InputEnded:Connect(function(io)
 	local s = state
+	if s and s.drinking and io.KeyCode == Enum.KeyCode.E then
+		s.drinking = false
+		input:FireServer("Beber", false)
+		return
+	end
 	if s and s.charge0 and io.UserInputType == Enum.UserInputType.MouseButton2 then
 		local k = math.clamp((os.clock() - s.charge0) / CHARGE_TIME, 0.1, 1)
 		s.charge0 = nil
@@ -471,7 +499,7 @@ RunService.RenderStepped:Connect(function(dt)
 	if posture and moving then
 		standUp(s)
 	end
-	local locked = posture ~= nil or os.clock() < s.lockedUntil
+	local locked = posture ~= nil or os.clock() < s.lockedUntil or s.drinking == true
 	local sprinting = not locked and moving and s.stamina > 0 and UserInputService:IsKeyDown(Enum.KeyCode.LeftShift)
 	-- Correr o acostarse saca de agazapada.
 	if s.crouch and (sprinting or posture) then

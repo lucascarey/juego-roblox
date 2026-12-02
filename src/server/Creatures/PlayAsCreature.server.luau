@@ -14,6 +14,7 @@ local Species = require(ReplicatedStorage.Shared.Creatures.Species)
 local SpeciesStats = require(ReplicatedStorage.Shared.Creatures.SpeciesStats)
 local CreatureCombat = require(script.Parent.CreatureCombat)
 local Pounce = require(script.Parent.Pounce)
+local Excavation = require(script.Parent.Parent.World.Excavation)
 
 local remotes = ReplicatedStorage:FindFirstChild("Remotes") or Instance.new("Folder")
 remotes.Name = "Remotes"
@@ -131,6 +132,14 @@ input.OnServerEvent:Connect(function(player: Player, kind: unknown, value: unkno
 		end
 	elseif kind == "Soltar" then
 		Pounce.release(model)
+	elseif kind == "Beber" and typeof(value) == "boolean" then
+		-- Beber dura lo que se mantenga E sobre el agua (el cliente comprueba el agua).
+		if value and not model:GetAttribute("Postura") and os.clock() >= (busyUntil[player] or 0) then
+			model:SetAttribute("Accion", "Beber")
+			model:SetAttribute("AccionId", (model:GetAttribute("AccionId") :: number? or 0) + 1)
+		elseif not value and model:GetAttribute("Accion") == "Beber" then
+			model:SetAttribute("Accion", nil)
+		end
 	elseif kind == "Agazapado" and typeof(value) == "boolean" then
 		-- Solo las especies que pueden (stats.crouch); queda como atributo para la animación y para la
 		-- visión nocturna futura.
@@ -173,6 +182,9 @@ input.OnServerEvent:Connect(function(player: Player, kind: unknown, value: unkno
 			end)
 		end
 		busyUntil[player] = os.clock() + dur
+		if value == "Excavar" then
+			Excavation.onDig(player, model)
+		end
 	end
 end)
 

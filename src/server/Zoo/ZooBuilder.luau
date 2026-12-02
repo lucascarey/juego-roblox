@@ -4,6 +4,7 @@
 -- Especie nueva = una entrada más en PENS.
 -- Se corre en modo edición (desde Studio / MCP): ZooBuilder.build().
 
+local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CreatureBuilder = require(ReplicatedStorage.Shared.Creatures.CreatureBuilder)
@@ -60,6 +61,11 @@ local PENS: { Pen } = {
 	},
 }
 local EDGE = 12 -- franja junto al cerco que queda plana
+-- Laguito para beber y zona de excavación de cada corral (posición relativa al centro, lejos de las lomas).
+local POND = V(-45, 0, -28)
+local POND_R = 11
+local POND_DEPTH = 2.6
+local DIG = V(22, 0, -38)
 local FLOOR_DEPTH = 12
 
 local function folder(name: string): Folder
@@ -90,7 +96,16 @@ local function height(pen: Pen, x: number, z: number): number
 	local inZ = math.clamp((lz - 8) / 4, 0, 1)
 	h += 2.5 * inX * inZ
 	-- Sin pozos bajo el nivel del borde: abajo está el baseplate y se vería.
-	return math.max(0, h) * fade
+	h = math.max(0, h) * fade
+	-- Laguito: una hondonada redonda con borde suave (el terreno llega hasta -12, abajo no hay agujero).
+	local pd = math.sqrt((lx - POND.X) ^ 2 + (lz - POND.Z) ^ 2)
+	local bowl = math.clamp((POND_R + 4 - pd) / 6, 0, 1)
+	bowl = bowl * bowl * (3 - 2 * bowl)
+	return lerp(h, -POND_DEPTH, bowl)
+end
+
+local function lerp(a: number, b: number, t: number): number
+	return a + (b - a) * t
 end
 
 local function terrain(pen: Pen)
@@ -119,6 +134,9 @@ local function terrain(pen: Pen)
 	end
 	local region = Region3.new(minC, minC + V(nx, ny, nz) * VOXEL)
 	t:WriteVoxels(region, VOXEL, mats, occ)
+	-- Agua del laguito: llena la hondonada hasta apenas bajo el nivel del pasto de alrededor.
+	local pc = pen.center + POND
+	t:FillCylinder(CFrame.new(pc.X, -POND_DEPTH / 2 - 0.2, pc.Z), POND_DEPTH - 0.4, POND_R + 1, Enum.Material.Water)
 end
 
 local function block(parent: Instance, name: string, size: Vector3, cf: CFrame, color: Color3, mat: Enum.Material)
@@ -192,6 +210,54 @@ rayParams.FilterDescendantsInstances = { workspace.Terrain }
 local function groundAt(x: number, z: number): number
 	local hit = workspace:Raycast(V(x, 200, z), V(0, -400, 0), rayParams)
 	return if hit then hit.Position.Y else 0
+end
+
+-- Zona de excavación: un montículo bajo (menos de medio metro, ~1.6 studs) de cubitos de tierra de varios
+-- tamaños. Parado encima, E excava y sale un fósil (server/World/Excavation). La pieza "ZonaExcavacion"
+-- es invisible y marca el centro y el radio.
+local function digZone(parent: Instance, pen: Pen)
+	local c = pen.center + DIG
+	local zone = Instance.new("Model")
+	zone.Name = "ZonaExcavacion"
+	local rng = Random.new(math.floor(pen.seed * 1000))
+	local dirt = {
+		Color3.fromRGB(112, 82, 54),
+		Color3.fromRGB(96, 68, 44),
+		Color3.fromRGB(128, 96, 64),
+		Color3.fromRGB(84, 60, 40),
+	}
+	local R = 5
+	for i = 1, 46 do
+		local a = rng:NextNumber(0, 2 * math.pi)
+		local r = R * math.sqrt(rng:NextNumber()) -- repartidos en el disco
+		local x, z = c.X + math.cos(a) * r, c.Z + math.sin(a) * r
+		local hMax = 1.6 * (1 - (r / R) ^ 2) + 0.2 -- más alto al centro
+		local size = rng:NextNumber(0.5, 1.4)
+		local y = groundAt(x, z) + math.min(hMax, size) * 0.5 - 0.15 + rng:NextNumber(0, math.max(0, hMax - size))
+		local cube = block(
+			zone,
+			"Tierra" .. i,
+			V(size, size, size),
+			CFrame.new(x, y, z) * CFrame.Angles(0, rng:NextNumber(0, math.pi), 0),
+			dirt[rng:NextInteger(1, #dirt)],
+			Enum.Material.Ground
+		)
+		cube.CanCollide = false -- se camina por encima sin trabarse; los rayos de pisada sí lo ven
+	end
+	local marker = block(
+		zone,
+		"Centro",
+		V(2 * R, 1, 2 * R),
+		CFrame.new(c.X, groundAt(c.X, c.Z), c.Z),
+		dirt[1],
+		Enum.Material.Ground
+	)
+	marker.Transparency = 1
+	marker.CanCollide = false
+	marker.CanQuery = false
+	marker:SetAttribute("Radio", R + 1)
+	CollectionService:AddTag(marker, "ZonaExcavacion")
+	zone.Parent = parent
 end
 
 -- Las cuatro etapas de la especie: una familia (madre adulta con su joven y su cría) junto al huevo.
@@ -316,6 +382,7 @@ function ZooBuilder.build()
 	crit.Parent = root
 	for row, pen in PENS do
 		fence(root, pen)
+		digZone(root, pen)
 		stagePads(root, pen, row)
 		creatures(crit, pen)
 	end

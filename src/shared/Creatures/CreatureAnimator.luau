@@ -1303,7 +1303,9 @@ function CreatureAnimator:_action(dt: number): (number, ActionOut)
 			self:_emit("CabezaGolpe", head)
 		end
 	end
-	step(a.eat, if name == "Comer" then 1 else 0, 0.9, 1, dt)
+	-- Beber: la misma pose que comer (cabeza a la altura del agua, sin mover las patas) pero lamiendo suave.
+	self.drinking = name == "Beber"
+	step(a.eat, if name == "Comer" or name == "Beber" then 1 else 0, 0.9, 1, dt)
 	-- Carga del salto: el jugador local usa su propio reloj (SaltoEn) para no esperar al servidor.
 	local jumpT: number? = nil
 	local localJump = model:GetAttribute("SaltoEn") :: number?
@@ -1661,7 +1663,10 @@ function CreatureAnimator:update(dt: number)
 			-- Galope de caballo: el cuello largo bombea con cada tranco (baja cuando apoyan las delanteras).
 			pitch += math.sin(self.phase * TAU + 1) * 0.15 * gallop
 		end
-		local chew = math.sin(t * 9) * 0.05 + tug * (if long then 0.1 else 0.3) -- cuello largo: el tirón se nota mucho más
+		local chew = if self.drinking
+			then math.sin(t * 5) * 0.05 + math.sin(t * 1.3) * 0.03
+			else math.sin(t * 9) * 0.05
+				+ tug * (if long then 0.1 else 0.3) -- cuello largo: el tirón se nota mucho más
 		-- Cuello largo: baja el cuello casi recto girando desde la base (repartido en todos los tramos se
 		-- enroscaba hacia adelante y la cabeza quedaba a 4 studs del pasto).
 		-- El mazazo también gira desde la base: el cuello va recto como un mango y la cabeza es la maza.

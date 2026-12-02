@@ -647,6 +647,9 @@ function CrabAnimator:update(dt: number)
 	elseif act.name == "Pinzazo" then
 		local a = act.t
 		lungeT = 0.4 * smooth((a - 0.25) / 0.15) * (1 - smooth((a - 0.6) / 0.4))
+	elseif act.name == "Beber" then
+		-- Inclina el frente hacia el agua y mueve la boca (las patas quedan quietas).
+		shellPitch = -0.14 * smooth(act.t / 0.6) + math.sin(t * 2.2) * 0.015
 	end
 	step(self.lunge, lungeT * S, 5, 0.8, dt)
 	local digRock, settlePitch = 0, 0
@@ -810,7 +813,12 @@ function CrabAnimator:update(dt: number)
 	end
 	for _, motor in self.mouth do
 		if motor then
-			motor.Transform = CFrame.Angles(if eating then math.sin(t * 10) * 0.25 else 0, 0, 0)
+			local drinking = act.name == "Beber"
+			motor.Transform = CFrame.Angles(
+				if eating then math.sin(t * 10) * 0.25 elseif drinking then math.sin(t * 6) * 0.18 else 0,
+				0,
+				0
+			)
 		end
 	end
 	-- Mechones: viento suave y un poco de inercia al arrancar o frenar.
