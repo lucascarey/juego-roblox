@@ -362,6 +362,21 @@ local function overWater(s: State): boolean
 	return false
 end
 
+-- Profundidad del agua donde está parada (0 = seco): superficie del agua menos el fondo.
+local dryParams = RaycastParams.new()
+dryParams.FilterType = Enum.RaycastFilterType.Include
+dryParams.FilterDescendantsInstances = { workspace.Terrain }
+dryParams.IgnoreWater = true
+local function waterDepth(root: BasePart): number
+	local from, dir = root.Position + Vector3.new(0, 8, 0), Vector3.new(0, -40, 0)
+	local wet = workspace:Raycast(from, dir, waterParams)
+	if not wet or wet.Material ~= Enum.Material.Water then
+		return 0
+	end
+	local dry = workspace:Raycast(from, dir, dryParams)
+	return if dry then math.max(0, wet.Position.Y - dry.Position.Y) else 0
+end
+
 -- Parada sobre una zona de excavación (montículo de tierra): ahí E excava en vez de comer.
 local function onDigZone(s: State): boolean
 	local root = s.model.PrimaryPart
@@ -552,6 +567,14 @@ RunService.RenderStepped:Connect(function(dt)
 				s.model:GetAttribute("Size") :: number?,
 				s.model:GetAttribute("Species") :: string?
 			)
+	-- Adentro del agua camina más lento cuanto más hondo (con el agua a la panza, a menos de la mitad).
+	local wroot = s.model.PrimaryPart
+	if wroot and hum.WalkSpeed > 0 then
+		local depth = waterDepth(wroot)
+		if depth > 0.2 then
+			hum.WalkSpeed *= math.clamp(1 - 0.6 * depth / math.max(hum.HipHeight, 1), 0.4, 1)
+		end
+	end
 	-- Despegue del salto: arriba y hacia adelante (empuje de las traseras).
 	if s.jumpAt and os.clock() >= s.jumpAt then
 		s.jumpAt = nil

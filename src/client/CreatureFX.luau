@@ -27,6 +27,7 @@ local MAX_DIST = 140 -- más lejos no se escucha ni se ve: no se genera
 local rng = Random.new()
 
 local groundParams = RaycastParams.new()
+groundParams.IgnoreWater = true -- el agua no es piso: las patas pisan el fondo
 groundParams.FilterType = Enum.RaycastFilterType.Include
 groundParams.FilterDescendantsInstances = { workspace.Terrain }
 

@@ -23,6 +23,7 @@ local TAU = 2 * math.pi
 local UP = Vector3.yAxis
 
 local rayParams = RaycastParams.new()
+rayParams.IgnoreWater = true -- el agua no es piso: las patas pisan el fondo
 rayParams.FilterType = Enum.RaycastFilterType.Exclude
 local animated: { Instance } = {} -- también las que no tienen el tag (pruebas)
 local function refreshFilter()

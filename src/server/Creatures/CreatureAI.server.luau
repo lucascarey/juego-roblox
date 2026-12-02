@@ -67,9 +67,11 @@ local lastHitBy: { [Model]: Model } = setmetatable({}, { __mode = "k" }) :: any
 local groups: { [string]: Group } = {}
 
 local groundParams = RaycastParams.new()
+groundParams.IgnoreWater = true -- el agua no es piso: las patas pisan el fondo
 groundParams.FilterType = Enum.RaycastFilterType.Include
 groundParams.FilterDescendantsInstances = { workspace.Terrain }
 local obstacleParams = RaycastParams.new()
+obstacleParams.IgnoreWater = true -- el agua no es piso: las patas pisan el fondo
 obstacleParams.FilterType = Enum.RaycastFilterType.Exclude
 
 local DEFAULT_AI: SpeciesStats.Behavior = { social = "Familia", roam = 24, flee = 0.5 }

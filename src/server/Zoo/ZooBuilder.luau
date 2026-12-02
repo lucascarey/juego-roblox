@@ -16,21 +16,24 @@ local ZooBuilder = {}
 local V = Vector3.new
 local VOXEL = 4
 
--- Corrales: centro y medidas en studs (el piso de afuera está a y = 0).
-local PEN_SIZE = V(160, 0, 120)
+-- Un solo corral grande (Lucas 2026-12-02: "unificar todo el zoo en una gran celda") dividido en cuatro
+-- zonas, una por especie (su casa: huevo, grupo, laguito y montículo). El piso de afuera está a y = 0.
+local PEN_SIZE = V(160, 0, 120) -- cada zona
+local CELL_CENTER = V(0, 0, 80)
+local CELL_SIZE = V(2 * PEN_SIZE.X, 0, 2 * PEN_SIZE.Z)
 type Pen = {
 	species: string,
 	egg: string,
 	center: Vector3,
 	group: string,
 	padColors: { Color3 }, -- cría, joven, adulta
-	seed: number, -- cambia las lomas de cada corral
+	seed: number, -- semilla del montículo de excavación de la zona
 }
 local PENS: { Pen } = {
 	{
 		species = "Musgo",
 		egg = "HuevoMusgo",
-		center = V(0, 0, 80),
+		center = V(-80, 0, 20),
 		group = "Familia1",
 		padColors = { Color3.fromRGB(250, 196, 214), Color3.fromRGB(240, 150, 180), Color3.fromRGB(214, 112, 150) },
 		seed = 0.3,
@@ -38,7 +41,7 @@ local PENS: { Pen } = {
 	{
 		species = "Grieta",
 		egg = "HuevoGrieta",
-		center = V(190, 0, 80),
+		center = V(80, 0, 20),
 		group = "Familia2",
 		padColors = { Color3.fromRGB(226, 150, 140), Color3.fromRGB(196, 100, 92), Color3.fromRGB(156, 62, 58) },
 		seed = 4.7,
@@ -46,7 +49,7 @@ local PENS: { Pen } = {
 	{
 		species = "Hermitano",
 		egg = "HuevoHermitano",
-		center = V(380, 0, 80),
+		center = V(-80, 0, 140),
 		group = "Familia3",
 		padColors = { Color3.fromRGB(170, 200, 120), Color3.fromRGB(120, 160, 70), Color3.fromRGB(76, 112, 40) },
 		seed = 8.1,
@@ -54,7 +57,7 @@ local PENS: { Pen } = {
 	{
 		species = "Vigia",
 		egg = "HuevoVigia",
-		center = V(570, 0, 80),
+		center = V(80, 0, 140),
 		group = "Familia4",
 		padColors = { Color3.fromRGB(214, 170, 226), Color3.fromRGB(160, 110, 200), Color3.fromRGB(96, 70, 170) },
 		seed = 12.4,
@@ -87,36 +90,51 @@ local function lerp(a: number, b: number, t: number): number
 	return a + (b - a) * t
 end
 
--- Altura del pasto dentro del corral: lomas suaves, un par de montículos y un escalón,
--- todo bajando a 0 cerca del cerco.
-local function height(pen: Pen, x: number, z: number): number
-	local lx, lz = x - pen.center.X, z - pen.center.Z
-	local hx, hz = PEN_SIZE.X / 2, PEN_SIZE.Z / 2
-	local edgeDist = math.min(hx - math.abs(lx), hz - math.abs(lz))
+-- Altura del pasto: lomas suaves en toda la celda, y en cada zona un par de montículos, un escalón y el
+-- pozo de agua; todo bajando a 0 cerca del cerco.
+local function height(x: number, z: number): number
+	local cx, cz = x - CELL_CENTER.X, z - CELL_CENTER.Z
+	local edgeDist = math.min(CELL_SIZE.X / 2 - math.abs(cx), CELL_SIZE.Z / 2 - math.abs(cz))
 	local fade = math.clamp((edgeDist - EDGE) / 18, 0, 1)
 	fade = fade * fade * (3 - 2 * fade)
-	local h = 4.5 * math.noise(lx / 46, lz / 46, pen.seed) + 2 * math.noise(lx / 17, lz / 17, pen.seed + 6.8)
-	h += 7 * math.exp(-((lx + 38) ^ 2 + (lz - 18) ^ 2) / 300) -- loma
-	h += 4 * math.exp(-((lx - 42) ^ 2 + (lz + 22) ^ 2) / 180) -- montículo
-	-- Escalón (desnivel marcado) en una franja del corral, con borde en rampa empinada (4 studs)
-	-- para que las crías también puedan subirlo.
-	local inX = math.clamp(math.min(lx - 10, 60 - lx) / 4, 0, 1)
-	local inZ = math.clamp((lz - 8) / 4, 0, 1)
-	h += 2.5 * inX * inZ
-	-- Sin pozos bajo el nivel del borde: abajo está el baseplate y se vería.
+	local h = 4.5 * math.noise(cx / 46, cz / 46, 0.3) + 2 * math.noise(cx / 17, cz / 17, 7.1)
+	for _, pen in PENS do
+		local lx, lz = x - pen.center.X, z - pen.center.Z
+		h += 7 * math.exp(-((lx + 38) ^ 2 + (lz - 18) ^ 2) / 300) -- loma
+		h += 4 * math.exp(-((lx - 42) ^ 2 + (lz + 22) ^ 2) / 180) -- montículo
+		-- Escalón (desnivel marcado) en una franja de la zona, con borde en rampa empinada (4 studs)
+		-- para que las crías también puedan subirlo.
+		local inX = math.clamp(math.min(lx - 10, 60 - lx) / 4, 0, 1)
+		local inZ = math.clamp(math.min(lz - 8, 52 - lz) / 4, 0, 1)
+		h += 2.5 * inX * inZ
+	end
+	-- Sin pozos bajo el nivel del borde salvo el agua.
 	h = math.max(0, h) * fade
-	-- Pozo: una hondonada redonda bajo el nivel del piso (el baseplate tiene un hueco en cada corral).
-	local pd = math.sqrt((lx - POND.X) ^ 2 + (lz - POND.Z) ^ 2)
-	local bowl = math.clamp((POND_R + 4 - pd) / 6, 0, 1) -- fondo plano hasta POND_R - 2, borde en rampa
-	bowl = bowl * bowl * (3 - 2 * bowl)
-	return lerp(h, POND_FLOOR, bowl)
+	-- Pozo de cada zona: una hondonada redonda bajo el nivel del piso.
+	for _, pen in PENS do
+		local pd = math.sqrt((x - pen.center.X - POND.X) ^ 2 + (z - pen.center.Z - POND.Z) ^ 2)
+		local bowl = math.clamp((POND_R + 4 - pd) / 6, 0, 1) -- fondo plano hasta POND_R - 2, borde en rampa
+		bowl = bowl * bowl * (3 - 2 * bowl)
+		h = lerp(h, POND_FLOOR, bowl)
+	end
+	return h
 end
 
-local function terrain(pen: Pen)
+-- ¿Está dentro del pozo de alguna zona (con margen)?
+local function nearPond(x: number, z: number, margin: number): boolean
+	for _, pen in PENS do
+		if math.sqrt((x - pen.center.X - POND.X) ^ 2 + (z - pen.center.Z - POND.Z) ^ 2) < POND_R + margin then
+			return true
+		end
+	end
+	return false
+end
+
+local function terrain()
 	local t = workspace.Terrain
-	local hx, hz = PEN_SIZE.X / 2, PEN_SIZE.Z / 2
-	local minC = V(pen.center.X - hx, -FLOOR_DEPTH, pen.center.Z - hz)
-	local nx, nz = PEN_SIZE.X / VOXEL, PEN_SIZE.Z / VOXEL
+	local hx, hz = CELL_SIZE.X / 2, CELL_SIZE.Z / 2
+	local minC = V(CELL_CENTER.X - hx, -FLOOR_DEPTH, CELL_CENTER.Z - hz)
+	local nx, nz = CELL_SIZE.X / VOXEL, CELL_SIZE.Z / VOXEL
 	local ny = (FLOOR_DEPTH + 20) / VOXEL
 	local mats, occ, liquid = {}, {}, {}
 	for ix = 1, nx do
@@ -127,8 +145,8 @@ local function terrain(pen: Pen)
 		for iz = 1, nz do
 			local x = minC.X + (ix - 0.5) * VOXEL
 			local z = minC.Z + (iz - 0.5) * VOXEL
-			local h = height(pen, x, z)
-			local inPond = math.sqrt((x - pen.center.X - POND.X) ^ 2 + (z - pen.center.Z - POND.Z) ^ 2) < POND_R + 5
+			local h = height(x, z)
+			local inPond = nearPond(x, z, 5)
 			for iy = 1, ny do
 				local bottom = minC.Y + (iy - 1) * VOXEL
 				local o = math.clamp((h - bottom) / VOXEL, 0, 1)
@@ -163,7 +181,7 @@ end
 -- baja más que y = 0). Se arma en rectángulos: grilla con los bordes de la losa y de los corrales, sin las
 -- celdas de adentro de un corral, juntando las celdas seguidas de cada columna.
 local function baseplate(parent: Instance)
-	local cx, cz, half = (PENS[1].center.X + PENS[#PENS].center.X) / 2, 80, 512
+	local cx, cz, half = CELL_CENTER.X, CELL_CENTER.Z, 512
 	local xs, zs = { cx - half, cx + half }, { cz - half, cz + half }
 	for _, pen in PENS do
 		table.insert(xs, pen.center.X - PEN_SIZE.X / 2)
@@ -208,16 +226,16 @@ local function baseplate(parent: Instance)
 end
 
 -- Cerco de madera en bloques: postes cada 8 studs y dos travesaños.
-local function fence(parent: Instance, pen: Pen)
+local function fence(parent: Instance)
 	local wood = Color3.fromRGB(122, 84, 52)
 	local dark = Color3.fromRGB(92, 62, 38)
-	local hx, hz = PEN_SIZE.X / 2, PEN_SIZE.Z / 2
-	local c = pen.center
+	local hx, hz = CELL_SIZE.X / 2, CELL_SIZE.Z / 2
+	local c = CELL_CENTER
 	local sides = {
-		{ V(c.X - hx, 0, c.Z - hz), V(1, 0, 0), PEN_SIZE.X },
-		{ V(c.X - hx, 0, c.Z + hz), V(1, 0, 0), PEN_SIZE.X },
-		{ V(c.X - hx, 0, c.Z - hz), V(0, 0, 1), PEN_SIZE.Z },
-		{ V(c.X + hx, 0, c.Z - hz), V(0, 0, 1), PEN_SIZE.Z },
+		{ V(c.X - hx, 0, c.Z - hz), V(1, 0, 0), CELL_SIZE.X },
+		{ V(c.X - hx, 0, c.Z + hz), V(1, 0, 0), CELL_SIZE.X },
+		{ V(c.X - hx, 0, c.Z - hz), V(0, 0, 1), CELL_SIZE.Z },
+		{ V(c.X + hx, 0, c.Z - hz), V(0, 0, 1), CELL_SIZE.Z },
 	}
 	for _, s in sides do
 		local start, dir, len = s[1], s[2], s[3]
@@ -246,6 +264,7 @@ local function fence(parent: Instance, pen: Pen)
 end
 
 local rayParams = RaycastParams.new()
+rayParams.IgnoreWater = true -- el agua no es piso: las patas pisan el fondo
 rayParams.FilterType = Enum.RaycastFilterType.Include
 rayParams.FilterDescendantsInstances = { workspace.Terrain }
 
@@ -254,9 +273,10 @@ local function groundAt(x: number, z: number): number
 	return if hit then hit.Position.Y else 0
 end
 
--- Zona de excavación: un montículo bajo (menos de medio metro, ~1.6 studs) de cubitos de tierra de varios
--- tamaños. Parado encima, E excava y sale un fósil (server/World/Excavation). La pieza "ZonaExcavacion"
--- es invisible y marca el centro y el radio.
+-- Zona de excavación: un montoncito de cubitos de tierra apilados unos sobre otros (Lucas 2026-12-02: más
+-- chico y aglomerado). Parado encima, E excava y sale un fósil (server/World/Excavation). La pieza
+-- "ZonaExcavacion" es invisible y marca el centro y el radio. Los cubos no chocan ni los ven los rayos de
+-- pisada: se camina a través del montón como tierra suelta.
 local function digZone(parent: Instance, pen: Pen)
 	local c = pen.center + DIG
 	local zone = Instance.new("Model")
@@ -268,36 +288,42 @@ local function digZone(parent: Instance, pen: Pen)
 		Color3.fromRGB(128, 96, 64),
 		Color3.fromRGB(84, 60, 40),
 	}
-	local R = 5
-	for i = 1, 46 do
+	local R = 2.6
+	local ground = groundAt(c.X, c.Z)
+	for i = 1, 40 do
+		-- Capas: cada capa más chica y más arriba, como un montón de tierra volcada.
+		local layer = (i - 1) // 12
+		local rr = R * (1 - 0.3 * layer)
 		local a = rng:NextNumber(0, 2 * math.pi)
-		local r = R * math.sqrt(rng:NextNumber()) -- repartidos en el disco
+		local r = rr * math.sqrt(rng:NextNumber())
 		local x, z = c.X + math.cos(a) * r, c.Z + math.sin(a) * r
-		local hMax = 1.6 * (1 - (r / R) ^ 2) + 0.2 -- más alto al centro
-		local size = rng:NextNumber(0.5, 1.4)
-		local y = groundAt(x, z) + math.min(hMax, size) * 0.5 - 0.15 + rng:NextNumber(0, math.max(0, hMax - size))
+		local size = rng:NextNumber(0.45, 1.0)
+		local y = ground + size * 0.4 + layer * 0.45 + (1 - r / R) * 0.35
 		local cube = block(
 			zone,
 			"Tierra" .. i,
 			V(size, size, size),
-			CFrame.new(x, y, z) * CFrame.Angles(0, rng:NextNumber(0, math.pi), 0),
+			CFrame.new(x, y, z) * CFrame.Angles(rng:NextNumber(-0.3, 0.3), rng:NextNumber(0, math.pi), rng:NextNumber(-0.3, 0.3)),
 			dirt[rng:NextInteger(1, #dirt)],
 			Enum.Material.Ground
 		)
-		cube.CanCollide = false -- se camina por encima sin trabarse; los rayos de pisada sí lo ven
+		cube.CanCollide = false
+		cube.CanQuery = false
+		cube.CanTouch = false
 	end
+	local R_ZONE = R + 1.5
 	local marker = block(
 		zone,
 		"Centro",
-		V(2 * R, 1, 2 * R),
-		CFrame.new(c.X, groundAt(c.X, c.Z), c.Z),
+		V(2 * R_ZONE, 1, 2 * R_ZONE),
+		CFrame.new(c.X, ground, c.Z),
 		dirt[1],
 		Enum.Material.Ground
 	)
 	marker.Transparency = 1
 	marker.CanCollide = false
 	marker.CanQuery = false
-	marker:SetAttribute("Radio", R + 1)
+	marker:SetAttribute("Radio", R_ZONE)
 	CollectionService:AddTag(marker, "ZonaExcavacion")
 	zone.Parent = parent
 end
@@ -374,17 +400,15 @@ local function creatures(parent: Instance, pen: Pen)
 	end
 end
 
--- Spawn entre el primer y el último corral, del lado sur.
+-- Spawn afuera del corral, del lado sur.
 local function spawnPos(): Vector3
-	local first, last = PENS[1].center, PENS[#PENS].center
-	return V((first.X + last.X) / 2, 0.5, first.Z - PEN_SIZE.Z / 2 - 16)
+	return V(CELL_CENTER.X, 0.5, CELL_CENTER.Z - CELL_SIZE.Z / 2 - 16)
 end
 
 -- Carteles agrupados junto al spawn (una fila por especie, una columna por etapa): cada uno convierte
 -- al jugador en una etapa y lo deja adentro de su corral. Los maneja server/Creatures/PlayAsCreature.
 local function stagePads(parent: Instance, pen: Pen, row: number)
 	local c = pen.center
-	local fenceZ = c.Z - PEN_SIZE.Z / 2
 	local sp = spawnPos()
 	local padZ = sp.Z - 10 - (row - 1) * 8
 	local stages = {
@@ -405,8 +429,8 @@ local function stagePads(parent: Instance, pen: Pen, row: number)
 		)
 		pad:SetAttribute("Especie", pen.species)
 		pad:SetAttribute("Edad", age)
-		-- Aparece adentro del corral, mirando hacia el centro (+Z).
-		pad:SetAttribute("Aparece", CFrame.new(x, 0, fenceZ + 10) * CFrame.Angles(0, math.pi, 0))
+		-- Aparece en la zona de su especie, cerca de su grupo, mirando hacia +Z.
+		pad:SetAttribute("Aparece", CFrame.new(x, 0, c.Z - 36) * CFrame.Angles(0, math.pi, 0))
 		local prompt = Instance.new("ProximityPrompt")
 		prompt.ActionText = "Jugar como " .. string.lower(name)
 		prompt.ObjectText = pen.species
@@ -442,10 +466,18 @@ function ZooBuilder.build()
 	end
 	local root = folder("Zoo")
 	workspace.Terrain:Clear()
-	workspace.Terrain.Decoration = false -- sin pasto alto: tiene que verse dónde apoyan las patas
-	for _, pen in PENS do
-		terrain(pen)
-	end
+	-- Pasto (Lucas 2026-12-02): el pasto animado del terreno, corto para que se vean las patas.
+	workspace.Terrain.Decoration = true
+	pcall(function()
+		(workspace.Terrain :: any).GrassLength = 0.45
+	end)
+	local t = workspace.Terrain
+	t.WaterTransparency = 0.75 -- se ve el fondo y las patas adentro
+	t.WaterWaveSize = 0.1
+	t.WaterWaveSpeed = 8
+	t.WaterReflectance = 0.6
+	t.WaterColor = Color3.fromRGB(52, 120, 130)
+	terrain()
 	for _ = 1, 5 do
 		task.wait() -- los rayos no ven el terreno nuevo enseguida (con uno solo a veces daba 0)
 	end
@@ -453,8 +485,8 @@ function ZooBuilder.build()
 	local crit = Instance.new("Folder")
 	crit.Name = "Criaturas"
 	crit.Parent = root
+	fence(root)
 	for row, pen in PENS do
-		fence(root, pen)
 		digZone(root, pen)
 		waterMark(root, pen)
 		stagePads(root, pen, row)

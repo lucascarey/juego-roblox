@@ -90,6 +90,7 @@ type Leg = {
 
 -- Los rayos al suelo ignoran a todas las criaturas.
 local groundParams = RaycastParams.new()
+groundParams.IgnoreWater = true -- el agua no es piso: las patas pisan el fondo
 groundParams.FilterType = Enum.RaycastFilterType.Exclude
 local ignored: { Instance } = {}
 
