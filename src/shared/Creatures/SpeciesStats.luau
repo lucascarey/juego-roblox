@@ -30,6 +30,10 @@ export type Stats = {
 	sizeRange: { number }?, -- tamaño individual al azar (cada adulto distinto)
 	youngSpeed: number?, -- velocidad de la cría respecto de la adulta (default 0.55)
 	restPose: string?, -- "Sentada": descansa y duerme sentada sobre las ancas (Vigía) en vez de acostarse
+	canJump: boolean?, -- false = no salta (pesado: Hermitaño)
+	pounce: boolean?, -- clic derecho mantenido: salto cargado con agarre (Grieta)
+	lieTuck: boolean?, -- acostada con las delanteras recogidas bajo el pecho (Vigía) en vez de estiradas
+	runBonus: { [string]: number }?, -- daño extra de un ataque si viene corriendo (0.8 = +80% a toda velocidad)
 }
 
 local SpeciesStats: { [string]: Stats } = {
@@ -71,17 +75,19 @@ local SpeciesStats: { [string]: Stats } = {
 		regenSleep = 7,
 		standUpRest = 2.3,
 		standUpSleep = 4.5,
-		damageTail = 14,
+		damageTail = 0, -- sin coletazo (Lucas 2026-12-02: no tenía sentido en Grieta)
 		damageHead = 10,
 		damageBite = 22,
+		damage = { Abalanzarse = 16 }, -- golpe al caer encima de la presa (con carga completa)
+		pounce = true,
 		primary = "Mordisco",
-		secondary = "Coletazo",
+		secondary = "Abalanzarse",
 		frontAttack = "Mordisco",
 	},
 	-- Especie 3: acorazada, lenta y resistente; se entierra y queda intocable.
 	Hermitano = {
-		walk = 2.5, -- lento y pesado: pasos cortos y tranquilos
-		sprint = 5,
+		walk = 3.4, -- lento y pesado (Lucas 2026-12-02: con 2.5/5 el juego se hacía tedioso)
+		sprint = 7,
 		jumpPower = 14,
 		jumpGravity = 0.8,
 		jumpForward = 3,
@@ -103,13 +109,14 @@ local SpeciesStats: { [string]: Stats } = {
 		burrow = true,
 		armor = 0.6, -- el caparazón aguanta rasguños y golpes
 		sizeRange = { 0.5, 1.8 }, -- adultos de ~7 a ~25 studs (2 a 7 m)
-		youngSpeed = 0.35, -- la cría es muy chica: más lenta, pasos cortos y pesados
+		youngSpeed = 0.5, -- la cría (con 0.35 iba a menos de 1 stud/s: tedioso)
+		canJump = false, -- pesado: no salta
 	},
 	-- Especie 4: herbívora altísima de cuello largo; pega desde arriba con la cabeza y pisotea.
 	Vigia = {
 		walk = 7, -- patas largas: pasos largos y pausados
 		sprint = 24,
-		jumpPower = 16, -- grande y pesada: salta poco
+		jumpPower = 26, -- patas largas: salta alto (Lucas 2026-12-02; con 16 casi no despegaba)
 		jumpGravity = 0.7,
 		jumpForward = 8,
 		maxHealth = 170,
@@ -123,11 +130,14 @@ local SpeciesStats: { [string]: Stats } = {
 		standUpSleep = 4.8,
 		damageTail = 0,
 		damageHead = 14,
-		damage = { Mazazo = 26, Pisoton = 20 },
+		damage = { Mazazo = 26, Coz = 24 },
+		runBonus = { Mazazo = 0.8 }, -- cabezazo corriendo: hasta +80%
 		primary = "Mazazo",
-		secondary = "Pisoton",
+		secondary = "Coz", -- patada de caballo hacia atrás (reemplaza al pisotón)
 		frontAttack = "Mazazo",
-		restPose = "Sentada", -- como un caballo sentado (foto de Lucas, 2026-11-30)
+		-- Descansa echada como Musgo pero con las delanteras recogidas bajo el pecho y las traseras muy
+		-- flexionadas hasta apoyar el torso (Lucas 2026-12-02; reemplaza la pose sentada de caballo).
+		lieTuck = true,
 	},
 }
 

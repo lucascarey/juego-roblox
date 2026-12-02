@@ -224,6 +224,66 @@ local function groundCloud(pos: Vector3, radius: number, duration: number, dirt:
 	Debris:AddItem(holder, duration + 2.5)
 end
 
+-- Sangre al recibir un golpe: gotas rojo oscuro (sin brillo) que saltan y caen, y una mancha en el piso
+-- que se desvanece. size: largo de pata de la víctima.
+local BLOOD = Color3.fromRGB(118, 14, 20)
+function CreatureFX.blood(pos: Vector3, size: number, dir: Vector3?)
+	if not near(pos) then
+		return
+	end
+	local s = math.clamp(size / 3.4, 0.3, 1.6)
+	local up = ((dir or Vector3.zero) + Vector3.new(0, 1.3, 0)).Unit
+	burst(pos, {
+		texture = TEX_BLOQUE,
+		color = BLOOD,
+		count = 14,
+		size = 0.4 * s,
+		speed = NumberRange.new(5 * s, 10 * s),
+		spread = 45,
+		life = NumberRange.new(0.5, 0.9),
+		gravity = 50,
+		direction = up,
+	})
+	burst(pos, {
+		texture = TEX_BLOQUE,
+		color = Color3.fromRGB(80, 8, 12),
+		count = 6,
+		size = 0.25 * s,
+		speed = NumberRange.new(2 * s, 4 * s),
+		spread = 70,
+		life = NumberRange.new(0.6, 1),
+		gravity = 40,
+	})
+	local ground = workspace:Raycast(pos + Vector3.new(0, 2, 0), Vector3.new(0, -30, 0), groundParams)
+	if ground then
+		local stain = Instance.new("Part")
+		stain.Name = "Sangre"
+		stain.Anchored = true
+		stain.CanCollide = false
+		stain.CanQuery = false
+		stain.CanTouch = false
+		stain.CastShadow = false
+		stain.Material = Enum.Material.SmoothPlastic
+		stain.Color = Color3.fromRGB(96, 10, 16)
+		local w = rng:NextNumber(0.9, 1.5) * s
+		stain.Size = Vector3.new(w, 0.05, w * rng:NextNumber(0.7, 1.2))
+		-- Apoyada en el piso (Y = normal del suelo), girada al azar.
+		local n = ground.Normal
+		local right = n:Cross(Vector3.zAxis)
+		right = if right.Magnitude > 1e-3 then right.Unit else Vector3.xAxis
+		stain.CFrame = CFrame.fromMatrix(ground.Position + n * 0.03, right, n)
+			* CFrame.Angles(0, rng:NextNumber(0, math.pi), 0)
+		stain.Parent = workspace.Terrain
+		task.delay(3, function()
+			for i = 1, 20 do
+				stain.Transparency = i / 20
+				task.wait(0.1)
+			end
+			stain:Destroy()
+		end)
+	end
+end
+
 export type Event = {
 	pos: Vector3,
 	size: number, -- largo de pata de la criatura (adulta ~3.4): escala volumen, tono y partículas

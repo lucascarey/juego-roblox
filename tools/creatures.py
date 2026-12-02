@@ -375,12 +375,19 @@ def musgo():
     mirrored(part("LegFL", "LegFU*", (1.5, 1.75, 1.5), (0, -0.875, 0), pivot=(0, 0.875, 0), skin=low, baby=0.8), P)
     mirrored(part("LegBU", "Rear", (1.5, 1.75, 1.5), (1.25, -1.6, 0.6), pivot=(0, 0.75, 0), skin=leg, baby=0.8), P)
     mirrored(part("LegBL", "LegBU*", (1.5, 1.75, 1.5), (0, -0.875, 0), pivot=(0, 0.875, 0), skin=low, baby=0.8), P)
-    # Cola larga: cuatro bloques que se afinan.
+    # Cola larga: cuatro bloques que se afinan. Desde cría ya es una cola de verdad (Lucas 2026-12-02: con la
+    # cola cortita el coletazo de la cría no tenía sentido): mismo grosor relativo que el cuerpo, un poco más corta.
     prev, plen = "Rear", 3.5
     for i, (w, h, l) in enumerate(((2, 1.75, 3.5), (1.5, 1.4, 3.25), (1.25, 1.1, 3), (1, 0.9, 2.75)), 1):
         P.append(part(f"Tail{i}", prev, (w, h, l), (0, 0.85 if i == 1 else 0, plen / 2), pivot=(0, 0, -l / 2),
-                      rot=(-4 if i == 1 else 2, 0, 0), skin=dict(moss=0.4), baby=0.55 if i == 1 else 0.3))
+                      rot=(-4 if i == 1 else 2, 0, 0), skin=dict(moss=0.4), baby=(1, 1, 0.8)))
         prev, plen = f"Tail{i}", l
+    # Dos púas en la punta de la cola, una para cada lado, curvadas un poco hacia arriba y hacia atrás (como las
+    # del estegosaurio). Dos tramos: la base sale hacia afuera y la punta dobla hacia arriba.
+    mirrored(part("TailSpike", "Tail4", (0.4, 1.3, 0.4), (0.35, 0.15, 0.75), pivot=(0, -0.6, 0), rot=(-40, 0, -55),
+                  ramp="horn", pattern="solid", baby=0.8), P)
+    mirrored(part("TailSpikeTip", "TailSpike*", (0.3, 0.9, 0.3), (0, 0.6, 0), pivot=(0, -0.4, 0), rot=(-8, 0, 30),
+                  ramp="horn", pattern="solid", baby=0.8), P)
     return {"name": "Musgo", "seed": 11, "babySize": 0.38, "ramps": MUSGO_RAMPS, "parts": P}
 
 

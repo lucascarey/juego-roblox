@@ -19,7 +19,12 @@ CreatureCombat.TIMING = {
 	Empujon = { hit = 0.4, total = 1.1 },
 	Mazazo = { hit = 0.58, total = 1.4 },
 	Pisoton = { hit = 0.7, total = 1.4 },
+	Coz = { hit = 0.38, total = 0.9 },
 }
+
+-- Ataques de frente que van hacia donde mira la cabeza (la cámara del jugador), no hacia donde
+-- apunta el cuerpo (pedido de Lucas, 2026-12-02).
+local AIMED = { Mordisco = true, Mazazo = true, Cabezazo = true }
 
 local function sizeOf(model: Model): (number, number)
 	local rear = model:FindFirstChild("Rear") :: BasePart?
@@ -55,7 +60,7 @@ local function targets(attacker: Model): { Model }
 end
 
 -- Aplica el golpe al instante (llamar en el momento del impacto). Devuelve los modelos alcanzados.
-function CreatureCombat.resolve(attacker: Model, kind: string, attackerName: string): { Model }
+function CreatureCombat.resolve(attacker: Model, kind: string, attackerName: string, runK: number?): { Model }
 	local root = attacker.PrimaryPart
 	if not root or not attacker.Parent then
 		return {}
@@ -66,20 +71,35 @@ function CreatureCombat.resolve(attacker: Model, kind: string, attackerName: str
 	local scale = SpeciesStats.ageScale(age)
 	local bodyLen, tailLen = sizeOf(attacker)
 	local cf = root.CFrame
+	local look = attacker:GetAttribute("Mirar")
+	if AIMED[kind] and typeof(look) == "Vector2" then
+		cf *= CFrame.Angles(0, look.X, 0) -- la cabeza gira hasta ±1.3 rad con la cámara
+	end
 	local hits = {}
 	local group = attacker:GetAttribute("Grupo")
+	-- Agarrada encima de una presa (salto de Grieta): el mordisco va directo a ella.
+	local presa = attacker:FindFirstChild("Presa") :: ObjectValue?
+	local prey = presa and presa.Value
 	for _, t in targets(attacker) do
 		if group and t:GetAttribute("Grupo") == group then
 			continue -- no pegarle a la propia familia/manada
+		end
+		if prey and kind == "Mordisco" and t ~= prey then
+			continue
 		end
 		local tp = (t.PrimaryPart :: BasePart).Position
 		local rel = cf:PointToObjectSpace(tp)
 		local flat = Vector3.new(rel.X, 0, rel.Z)
 		local dist = flat.Magnitude
 		local hit = false
-		if kind == "Coletazo" then
+		if prey and kind == "Mordisco" then
+			hit = true
+		elseif kind == "Coletazo" then
 			-- Semicírculo detrás del animal (+Z es atrás), de radio medio cuerpo + cola.
 			hit = dist < bodyLen * 0.5 + tailLen and rel.Z >= 0
+		elseif kind == "Coz" then
+			-- Patada de caballo: atrás, cerca (las patas traseras), un poco más ancho que el cuerpo.
+			hit = rel.Z > 0 and dist < bodyLen * 1.1 and math.abs(rel.X) < bodyLen * 0.55
 		elseif kind == "Mazazo" then
 			-- Cuello largo: la cabeza cae lejos adelante.
 			hit = rel.Z < 0 and dist < bodyLen * 1.5 and math.abs(rel.X) < bodyLen * 0.6
@@ -107,6 +127,11 @@ function CreatureCombat.resolve(attacker: Model, kind: string, attackerName: str
 					elseif stats.damage and stats.damage[kind] then stats.damage[kind]
 					else stats.damageHead) * scale
 				else 10
+			-- Corriendo pega más fuerte (cabezazo de la Vigía).
+			local bonus = stats and stats.runBonus and stats.runBonus[kind]
+			if bonus and runK then
+				dmg *= 1 + bonus * runK
+			end
 			-- Caparazón: el que recibe el golpe puede tener armadura.
 			local tStats = SpeciesStats.get(t:GetAttribute("Species") :: string? or "")
 			dmg *= if tStats and tStats.armor then tStats.armor else 1
@@ -115,6 +140,7 @@ function CreatureCombat.resolve(attacker: Model, kind: string, attackerName: str
 			end
 			t:SetAttribute("AtacadoPor", attackerName)
 			t:SetAttribute("AtacadoEn", os.clock())
+			t:SetAttribute("Golpe", os.clock()) -- el cliente salpica sangre
 		end
 	end
 	return hits
@@ -130,9 +156,25 @@ function CreatureCombat.attack(attacker: Model, kind: string, attackerName: stri
 	attacker:SetAttribute("Accion", kind)
 	attacker:SetAttribute("AccionId", (attacker:GetAttribute("AccionId") :: number? or 0) + 1)
 	local id = attacker:GetAttribute("AccionId")
+	-- Velocidad durante la carga del golpe (sirve para jugadores con física y para la IA anclada).
+	local root = attacker.PrimaryPart
+	local p0 = root and root.Position
 	task.delay(hitAt, function()
 		if attacker:GetAttribute("AccionId") == id then
-			CreatureCombat.resolve(attacker, kind, attackerName)
+			local runK = 0
+			local stats = SpeciesStats.get(attacker:GetAttribute("Species") :: string? or "")
+			local r = attacker.PrimaryPart
+			if stats and r and p0 then
+				local v = ((r.Position - p0) * Vector3.new(1, 0, 1)).Magnitude / hitAt
+				local k = SpeciesStats.speedScale(
+					attacker:GetAttribute("Age") :: number? or 1,
+					attacker:GetAttribute("Size") :: number?,
+					attacker:GetAttribute("Species") :: string?
+				)
+				local walk, sprint = stats.walk * k, stats.sprint * k
+				runK = math.clamp((v - walk) / math.max(sprint - walk, 0.1), 0, 1)
+			end
+			CreatureCombat.resolve(attacker, kind, attackerName, runK)
 		end
 	end)
 	task.delay(total, function()

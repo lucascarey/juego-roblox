@@ -383,7 +383,14 @@ local function think(b: Brain)
 			if rel.Z < 0 and dist < b.bodyLen * 0.9 and math.abs(rel.X) < b.bodyLen * 0.5 then
 				b.nextAttack = now + (CreatureCombat.attack(b.model, b.stats.frontAttack, "IA") or 1) + 0.6
 			elseif rel.Z > -b.bodyLen * 0.2 and dist < tailReach and not b.stats.burrow then
-				b.nextAttack = now + (CreatureCombat.attack(b.model, "Coletazo", "IA") or 1.5) + 0.8
+				-- Atrás: coletazo si tiene cola de golpe; la Vigía patea (coz).
+				local back = if b.stats.damageTail > 0
+					then "Coletazo"
+					elseif b.stats.secondary == "Coz" then "Coz"
+					else nil
+				if back then
+					b.nextAttack = now + (CreatureCombat.attack(b.model, back, "IA") or 1.5) + 0.8
+				end
 			end
 		end
 		-- Se acerca de frente; si quedó cerca de costado, se queda (el coletazo la alcanza).

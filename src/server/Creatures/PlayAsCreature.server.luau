@@ -13,6 +13,7 @@ local CreatureBuilder = require(ReplicatedStorage.Shared.Creatures.CreatureBuild
 local Species = require(ReplicatedStorage.Shared.Creatures.Species)
 local SpeciesStats = require(ReplicatedStorage.Shared.Creatures.SpeciesStats)
 local CreatureCombat = require(script.Parent.CreatureCombat)
+local Pounce = require(script.Parent.Pounce)
 
 local remotes = ReplicatedStorage:FindFirstChild("Remotes") or Instance.new("Folder")
 remotes.Name = "Remotes"
@@ -118,6 +119,18 @@ input.OnServerEvent:Connect(function(player: Player, kind: unknown, value: unkno
 	elseif kind == "Mirar" and typeof(value) == "Vector2" then
 		-- Hacia dónde mira la cabeza (para que los demás jugadores lo vean), dentro de lo posible.
 		model:SetAttribute("Mirar", Vector2.new(math.clamp(value.X, -1.3, 1.3), math.clamp(value.Y, -0.6, 0.5)))
+	elseif kind == "Carga" and typeof(value) == "boolean" then
+		-- Cargando el salto con agarre: la cola se mece (los demás lo ven).
+		local stats = SpeciesStats.get(model:GetAttribute("Species") :: string? or "")
+		model:SetAttribute("Cargando", if value and stats and stats.pounce then true else nil)
+	elseif kind == "Abalanzarse" and typeof(value) == "number" then
+		local stats = SpeciesStats.get(model:GetAttribute("Species") :: string? or "")
+		if stats and stats.pounce and not model:GetAttribute("Postura") and os.clock() >= (busyUntil[player] or 0) then
+			Pounce.start(model, player.Name, value)
+			busyUntil[player] = os.clock() + 1
+		end
+	elseif kind == "Soltar" then
+		Pounce.release(model)
 	elseif kind == "Agazapado" and typeof(value) == "boolean" then
 		-- Solo las especies que pueden (stats.crouch); queda como atributo para la animación y para la
 		-- visión nocturna futura.

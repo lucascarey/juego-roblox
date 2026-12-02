@@ -419,7 +419,13 @@ function CrabAnimator:update(dt: number)
 		self.vis1 = self.vis1:Lerp(root.CFrame, k)
 		self.vis2 = self.vis2:Lerp(self.vis1, k)
 	else
-		self.vis1, self.vis2 = root.CFrame, root.CFrame
+		-- Jugador: el Humanoid se da vuelta de golpe al cambiar de dirección y las patas quedaban
+		-- estiradas hacia afuera o metidas bajo el cuerpo. El cuerpo dibujado gira con un poco de retraso
+		-- (pesado) y las patas alcanzan a acomodarse con pasitos.
+		local kr = 1 - math.exp(-dt * 5)
+		local rot = self.vis2.Rotation:Lerp(root.CFrame.Rotation, kr)
+		self.vis1 = CFrame.new(root.Position) * rot
+		self.vis2 = self.vis1
 	end
 	local cf: CFrame = self.vis2
 	local delta = self.prevCF:ToObjectSpace(cf)
@@ -474,7 +480,9 @@ function CrabAnimator:update(dt: number)
 
 	-- Giro brusco: los pies apoyados giran en parte con el cuerpo (pivotea sobre ellos, como un cangrejo
 	-- que se da vuelta arrastrando un poco las patas). Así no se acumula atraso y no levanta todas a la vez.
-	local turnFollow = math.clamp((math.abs(self.yawRate) - 1.2) / 1.5, 0, 0.9)
+	-- Arranca antes (0.5 rad/s) y llega a girar del todo con el cuerpo: Lucas prefiere que patinen un poco
+	-- en el lugar a que las patas se abran o se metan debajo del cuerpo.
+	local turnFollow = math.clamp((math.abs(self.yawRate) - 0.5) / 1.0, 0, 1)
 	if turnFollow > 0 then
 		local pivotRot = CFrame.new(cf.Position) * CFrame.Angles(0, dyaw * turnFollow, 0) * CFrame.new(-cf.Position)
 		for _, leg in self.legs do
@@ -511,12 +519,17 @@ function CrabAnimator:update(dt: number)
 	end
 	-- Los dos trípodes tienen que alcanzar a dar su paso mientras el pie recorre ~1.8 umbrales.
 	local dur = math.clamp(0.6 * thresh / math.max(maxHV, 0.1), 0.22, baseDur) -- mínimo 0.22 s: más rápido se ve temblor
+	local bodyVel = self.vel
+	local yawRate = self.yawRate
 	local function startStep(leg)
-		local hv = leg.homeVel * Vector3.new(1, 0, 1)
-		local hvm = hv.Magnitude
-		-- Adelantado: cae delante de su lugar para pasar de largo hasta el umbral.
-		local lead = if hvm > 0.05 then hv / hvm * math.min(thresh * 0.8, hvm * dur) else Vector3.zero
-		local to = leg.homeW + hv * dur + lead
+		-- Dónde va a estar su lugar cuando termine el paso: girando, se rota alrededor del centro del cuerpo
+		-- (extrapolar en línea recta la velocidad del lugar lo tiraba hacia afuera en las curvas y la pata
+		-- quedaba estirada). El adelanto solo va en la dirección en que avanza el cuerpo.
+		local bv = bodyVel * Vector3.new(1, 0, 1)
+		local bvm = bv.Magnitude
+		local future = CFrame.new(cf.Position + bv * dur) * CFrame.Angles(0, yawRate * dur, 0) * cf.Rotation
+		local lead = if bvm > 0.05 then bv / bvm * math.min(thresh * 0.8, bvm * dur) else Vector3.zero
+		local to = future:PointToWorldSpace(leg.home) + lead
 		to = Vector3.new(to.X, groundY(to, self.span) or to.Y, to.Z)
 		leg.from, leg.to, leg.t, leg.dur = leg.foot, to, 0, dur
 		leg.urgent = false
@@ -569,6 +582,19 @@ function CrabAnimator:update(dt: number)
 			end
 		elseif air then
 			leg.foot = leg.homeW + UP * (0.15 * self.span)
+		end
+	end
+	-- Tope: un pie apoyado nunca queda más lejos de su lugar que 2.5 umbrales; si el cuerpo se le fue
+	-- (giro brusco, empujón), patina hacia su lugar en vez de estirar la pata o meterla bajo el cuerpo.
+	if not air and bury <= 0.02 then
+		for _, leg in self.legs do
+			if leg.t >= 1 and leg.tuck <= 0 then
+				local off = (leg.foot - leg.homeW) * Vector3.new(1, 0, 1)
+				local over = off.Magnitude - thresh * 2.5
+				if over > 0 then
+					leg.foot -= off.Unit * math.min(over, (2 * thresh + speed) * dt * 3)
+				end
+			end
 		end
 	end
 
@@ -693,7 +719,8 @@ function CrabAnimator:update(dt: number)
 			wrist = wrist:Lerp(mouth + Vector3.new(0.6 * sideSign * S, 0.9 * S, -0.9 * S), feed)
 			tip = tip:Lerp(mouth, feed)
 			fingerOpen = if cyc < 0.35 then 0.5 elseif cyc < 0.45 then 0.5 * (1 - (cyc - 0.35) / 0.1) else 0
-		elseif act.name == "Pinzazo" and not claw.left then
+		elseif act.name == "Pinzazo" and claw.left == ((act.id or 0) % 2 == 1) then
+			-- Alterna: un golpe con cada pinza.
 			local a = act.t
 			local cock = smooth(a / 0.25) * (1 - smooth((a - 0.3) / 0.1))
 			local strike = smooth((a - 0.3) / 0.12) * (1 - smooth((a - 0.6) / 0.4))

@@ -83,6 +83,22 @@ end
 local healthFill = bar(10, "Vida", COLORS.health)
 local staminaFill = bar(30, "Stamina", COLORS.stamina)
 local stateLabel = label(bars, "", 13, COLORS.text)
+
+-- Barra de carga del salto con agarre (abajo al centro, solo mientras se carga).
+local chargeBar = Instance.new("Frame")
+chargeBar.Name = "CargaSalto"
+chargeBar.AnchorPoint = Vector2.new(0.5, 1)
+chargeBar.Position = UDim2.new(0.5, 0, 1, -90)
+chargeBar.Size = UDim2.fromOffset(220, 12)
+chargeBar.BackgroundColor3 = COLORS.key
+chargeBar.Visible = false
+chargeBar.Parent = gui
+corner(chargeBar, 6)
+local chargeFill = Instance.new("Frame")
+chargeFill.Size = UDim2.fromScale(0, 1)
+chargeFill.BackgroundColor3 = COLORS.stamina
+chargeFill.Parent = chargeBar
+corner(chargeFill, 6)
 stateLabel.Position = UDim2.fromOffset(12, 50)
 stateLabel.Size = UDim2.fromOffset(216, 16)
 
@@ -186,6 +202,9 @@ type State = {
 	leapUntil: number?, -- salto en curso: mantener el empuje hacia adelante hasta este momento
 	leapDir: Vector3?,
 	rightDown: number?, -- clic derecho: cuándo se apretó (si se arrastra, es girar la cámara)
+	charge0: number?, -- salto con agarre (Grieta): cuándo empezó a cargar
+	leapPush: number?, -- empuje hacia adelante del salto en curso (si no, el de la especie)
+	wasLatched: boolean,
 	rightPos: Vector2?,
 	lookSent: Vector2,
 	lookAt: number,
@@ -213,11 +232,15 @@ local function onCharacter(ch: Model)
 		lookSent = Vector2.zero,
 		lookAt = 0,
 		crouch = false,
+		wasLatched = false,
 	}
 	gui.Enabled = true
 	-- Cada especie tiene sus ataques: la guía muestra los de esta.
+	guideDesc[3].Text = if stats.canJump == false then "Levantarse (no salta: es pesado)" else "Saltar / levantarse"
 	guideDesc[4].Text = stats.primary
-	guideDesc[5].Text = stats.secondary .. " (clic corto)"
+	guideDesc[5].Text = if stats.pounce
+		then "Salto con agarre (mantener: carga)"
+		else stats.secondary .. " (clic corto)"
 	guideDesc[7].Text = if stats.crouch then "Agazaparse (sigiloso, lento)" else "—"
 	-- Las que se entierran: Z es su único descanso.
 	guideDesc[8].Text = if stats.burrow then "Enterrarse (intocable, regenera)" else "Acostarse (regenera vida)"
@@ -240,6 +263,41 @@ end
 player.CharacterAdded:Connect(onCharacter)
 if player.Character then
 	task.spawn(onCharacter, player.Character)
+end
+
+-- Hacia dónde mira la cabeza (= la cámara), en el espacio del cuerpo. Los demás lo ven por el servidor y
+-- el combate lo usa para apuntar el mordisco, el cabezazo y el mazazo.
+local function lookOf(s: State): Vector2?
+	local cam = workspace.CurrentCamera
+	local root = s.model.PrimaryPart
+	if not cam or not root then
+		return nil
+	end
+	local dir = root.CFrame:VectorToObjectSpace(cam.CFrame.LookVector)
+	return Vector2.new(math.atan2(-dir.X, -dir.Z), math.asin(math.clamp(dir.Y, -1, 1)) + 0.25)
+end
+
+local function sendLook(s: State, force: boolean?)
+	local look = lookOf(s)
+	if look and (force or (look - s.lookSent).Magnitude > 0.05) then
+		s.lookSent, s.lookAt = look, os.clock()
+		input:FireServer("Mirar", look)
+	end
+end
+
+-- Atacando hacia donde mira la cámara: si la cámara quedó más atrás de lo que gira el cuello, el cuerpo
+-- se da vuelta lo que falta (la cabeza llega hasta ±1.3 rad sola).
+local AIMED = { Mordisco = true, Cabezazo = true, Mazazo = true }
+local function faceCamera(s: State, kind: string)
+	local look = lookOf(s)
+	local root = s.model.PrimaryPart
+	if not AIMED[kind] or not look or not root then
+		return
+	end
+	local extra = look.X - math.clamp(look.X, -0.9, 0.9)
+	if math.abs(extra) > 0.01 then
+		root.CFrame *= CFrame.Angles(0, extra, 0)
+	end
 end
 
 local function standUp(s: State)
@@ -275,7 +333,7 @@ UserInputService.InputBegan:Connect(function(io, processed)
 	elseif io.KeyCode == Enum.KeyCode.C and s.stats.crouch then
 		s.crouch = not s.crouch
 		input:FireServer("Agazapado", s.crouch)
-	elseif io.KeyCode == Enum.KeyCode.Space then
+	elseif io.KeyCode == Enum.KeyCode.Space and s.stats.canJump ~= false then
 		-- Salto pesado: primero carga sobre las patas de atrás y recién después despega.
 		-- Por estado del Humanoid: FloorMaterial sigue viendo el piso en saltos bajos (patas largas).
 		local st = s.hum:GetState()
@@ -290,7 +348,17 @@ UserInputService.InputBegan:Connect(function(io, processed)
 		input:FireServer("Accion", "Excavar")
 		s.lockedUntil = os.clock() + 2.5 -- quieta mientras excava
 	elseif io.UserInputType == Enum.UserInputType.MouseButton1 then
+		faceCamera(s, s.stats.primary)
+		sendLook(s, true)
 		input:FireServer("Accion", s.stats.primary)
+	elseif io.UserInputType == Enum.UserInputType.MouseButton2 and s.stats.pounce then
+		-- Salto con agarre: agarrada, clic derecho la suelta; si no, mantener carga la barra.
+		if s.model:GetAttribute("Agarrado") then
+			input:FireServer("Soltar")
+		else
+			s.charge0 = os.clock()
+			input:FireServer("Carga", true)
+		end
 	elseif io.UserInputType == Enum.UserInputType.MouseButton2 then
 		-- Se decide al soltar: clic corto = cabezazo, arrastrar = girar la cámara.
 		s.rightDown = os.clock()
@@ -298,8 +366,50 @@ UserInputService.InputBegan:Connect(function(io, processed)
 	end
 end)
 
+local CHARGE_TIME = 1.2 -- segundos para llenar la barra del salto
+
+-- Salto con agarre: hacia donde mira la cámara, más alto y más lejos cuanto más cargado.
+local function pounce(s: State, k: number)
+	local root = s.model.PrimaryPart
+	local cam = workspace.CurrentCamera
+	if not root or not cam then
+		return
+	end
+	local st = s.hum:GetState()
+	local onGround = st ~= Enum.HumanoidStateType.Jumping and st ~= Enum.HumanoidStateType.Freefall
+	local cost = s.stats.jumpCost * (0.5 + 0.5 * k)
+	if not onGround or s.stamina < cost or s.model:GetAttribute("Postura") then
+		input:FireServer("Carga", false)
+		return
+	end
+	s.stamina -= cost
+	local flat = cam.CFrame.LookVector * Vector3.new(1, 0, 1)
+	if flat.Magnitude > 0.1 then
+		root.CFrame = CFrame.lookAt(root.Position, root.Position + flat.Unit)
+	end
+	s.hum.JumpPower = s.stats.jumpPower * math.sqrt(s.scale) * (0.55 + 0.5 * k)
+	s.hum:ChangeState(Enum.HumanoidStateType.Jumping)
+	s.leapDir = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z).Unit
+	s.leapUntil = os.clock() + 0.75
+	s.leapPush = (14 + 26 * k) * s.scale
+	task.delay(0.1, function()
+		s.hum.JumpPower = 0
+	end)
+	input:FireServer("Abalanzarse", k)
+end
+
 UserInputService.InputEnded:Connect(function(io)
 	local s = state
+	if s and s.charge0 and io.UserInputType == Enum.UserInputType.MouseButton2 then
+		local k = math.clamp((os.clock() - s.charge0) / CHARGE_TIME, 0.1, 1)
+		s.charge0 = nil
+		if os.clock() < s.lockedUntil then
+			input:FireServer("Carga", false)
+		else
+			pounce(s, k)
+		end
+		return
+	end
 	if not s or io.UserInputType ~= Enum.UserInputType.MouseButton2 or not s.rightDown then
 		return
 	end
@@ -308,6 +418,8 @@ UserInputService.InputEnded:Connect(function(io)
 	s.rightDown = nil
 	local busy = s.model:GetAttribute("Postura") ~= nil or os.clock() < s.lockedUntil
 	if held < 0.25 and moved < 8 and not busy then
+		faceCamera(s, s.stats.secondary)
+		sendLook(s, true)
 		input:FireServer("Accion", s.stats.secondary)
 	end
 end)
@@ -366,13 +478,14 @@ RunService.RenderStepped:Connect(function(dt)
 		local flying = st == Enum.HumanoidStateType.Jumping or st == Enum.HumanoidStateType.Freefall
 		if os.clock() < s.leapUntil and (flying or os.clock() < s.leapUntil - 0.45) then
 			local v = leapRoot.AssemblyLinearVelocity
-			local push = stats.jumpForward * s.scale
+			local push = s.leapPush or stats.jumpForward * s.scale
 			local along = Vector3.new(v.X, 0, v.Z):Dot(s.leapDir :: Vector3)
 			if along < push then
 				leapRoot.AssemblyLinearVelocity = v + (s.leapDir :: Vector3) * (push - along)
 			end
 		else
 			s.leapUntil = nil
+			s.leapPush = nil
 		end
 	end
 	local lift = s.model.PrimaryPart and s.model.PrimaryPart:FindFirstChild("GravedadSalto") :: VectorForce?
@@ -386,12 +499,27 @@ RunService.RenderStepped:Connect(function(dt)
 	local cam = workspace.CurrentCamera
 	local root = s.model.PrimaryPart
 	if cam and root and os.clock() - s.lookAt > 0.15 then
-		local dir = root.CFrame:VectorToObjectSpace(cam.CFrame.LookVector)
-		local look = Vector2.new(math.atan2(-dir.X, -dir.Z), math.asin(math.clamp(dir.Y, -1, 1)) + 0.25)
-		if (look - s.lookSent).Magnitude > 0.05 then
-			s.lookSent, s.lookAt = look, os.clock()
-			input:FireServer("Mirar", look)
+		sendLook(s)
+	end
+
+	-- Agarrada encima de una presa: sin control de movimiento (va soldada a ella). Al soltarse, salta atrás.
+	local latched = s.model:GetAttribute("Agarrado") ~= nil
+	if latched ~= s.wasLatched then
+		s.wasLatched = latched
+		hum.PlatformStand = latched
+		local r = s.model.PrimaryPart
+		if not latched and r then
+			task.defer(function()
+				r.AssemblyLinearVelocity = -r.CFrame.LookVector * 14 + Vector3.new(0, 22, 0)
+			end)
 		end
+	end
+	if latched then
+		hum.WalkSpeed = 0
+	end
+	chargeBar.Visible = s.charge0 ~= nil
+	if s.charge0 then
+		chargeFill.Size = UDim2.fromScale(math.clamp((os.clock() - s.charge0) / CHARGE_TIME, 0, 1), 1)
 	end
 
 	healthFill.Size = UDim2.fromScale(math.clamp(hum.Health / hum.MaxHealth, 0, 1), 1)

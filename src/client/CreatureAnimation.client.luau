@@ -17,6 +17,21 @@ local MAX_DIST = 300 -- más lejos no se nota y ahorra CPU
 
 local animators: { [Model]: any } = {}
 
+-- Sangre cuando le pegan (el servidor marca el atributo Golpe en la víctima).
+local function watchHits(model: Model)
+	if not fxOk then
+		return
+	end
+	model:GetAttributeChangedSignal("Golpe"):Connect(function()
+		local body = (model:FindFirstChild("Chest") or model:FindFirstChild("Rear") or model.PrimaryPart) :: BasePart?
+		if body then
+			local anim = animators[model]
+			local size = if anim and anim.legLen then anim.legLen else 3.4
+			local top = body.Position + Vector3.new(0, body.Size.Y * 0.4, 0)(CreatureFX :: any).blood(top, size)
+		end
+	end)
+end
+
 local function add(inst: Instance)
 	if not inst:IsA("Model") or animators[inst] then
 		return
@@ -36,6 +51,7 @@ local function add(inst: Instance)
 		anim.onEvent = (CreatureFX :: any).play -- sonidos y partículas
 	end
 	animators[inst] = anim
+	watchHits(inst)
 end
 
 CollectionService:GetInstanceAddedSignal("Creature"):Connect(function(inst)
