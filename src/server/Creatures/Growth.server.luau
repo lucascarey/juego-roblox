@@ -7,7 +7,7 @@
 --   - Cada Growth.STEP de edad el cuerpo se rearma en el lugar: se construye la criatura a la edad nueva
 --     (sin ponerla en el mundo) y se copian los tamaños, texturas y articulaciones al personaje vivo.
 --     El personaje no se reemplaza: no se pierde la cámara, la vida ni la posición.
---   - Workspace.CrecimientoX (atributo opcional) acelera todo para probar.
+--   - Workspace.CrecimientoX (atributo opcional) acelera el crecimiento para probar (no el hambre ni la sed).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -114,13 +114,13 @@ RunService.Heartbeat:Connect(function(dt)
 			model:GetAttribute("Species") :: string?
 		)
 		local spend = if speed > stats.walk * k * 1.3 then 2 else 1
-		food -= dt * x * spend / (Growth.HUNGER_MINUTES * 60)
-		water -= dt * x * spend / (Growth.THIRST_MINUTES * 60)
+		food -= dt * spend / (Growth.HUNGER_MINUTES * 60)
+		water -= dt * spend / (Growth.THIRST_MINUTES * 60)
 		local action = model:GetAttribute("Accion")
 		if action == "Comer" then
-			food += dt * x / Growth.EAT_SECONDS
+			food += dt / Growth.EAT_SECONDS
 		elseif action == "Beber" then
-			water += dt * x / Growth.DRINK_SECONDS
+			water += dt / Growth.DRINK_SECONDS
 		end
 		food, water = math.clamp(food, 0, 1), math.clamp(water, 0, 1)
 		model:SetAttribute("Hambre", food)
