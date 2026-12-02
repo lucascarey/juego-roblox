@@ -91,10 +91,7 @@ local function latch(attacker: Model, victim: Model, attackerName: string, k: nu
 		* (0.5 + 0.5 * k)
 	local tStats = SpeciesStats.get(victim:GetAttribute("Species") :: string? or "")
 	dmg *= if tStats and tStats.armor then tStats.armor else 1
-	local hum = victim:FindFirstChildOfClass("Humanoid")
-	if hum then
-		hum:TakeDamage(dmg)
-	end
+	CreatureCombat.damage(victim, dmg)
 	victim:SetAttribute("AtacadoPor", attackerName)
 	victim:SetAttribute("AtacadoEn", os.clock())
 	victim:SetAttribute("Golpe", os.clock()) -- sangre en el cliente
@@ -161,7 +158,7 @@ local function findTarget(attacker: Model): Model?
 	local reach = lengthOf(attacker) * 0.6
 	local best, bestD = nil, math.huge
 	local function consider(m: Model)
-		if m == attacker or not m.Parent or m:GetAttribute("Postura") == "Enterrado" then
+		if m == attacker or not m.Parent or m:GetAttribute("Postura") == "Enterrado" or m:GetAttribute("Muerta") then
 			return
 		end
 		if group and m:GetAttribute("Grupo") == group then
@@ -223,6 +220,7 @@ RunService.Heartbeat:Connect(function(dt)
 			or not victim.Parent
 			or not vroot
 			or (vhum and vhum.Health <= 0)
+			or not CreatureCombat.alive(victim)
 			or (ahum and ahum.Health <= 0)
 			or not l.weld.Parent
 		then

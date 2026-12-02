@@ -1588,7 +1588,9 @@ function CreatureAnimator:update(dt: number)
 	local rest, sleep = pose.rest.x, pose.sleep.x
 	-- Respiración: más lenta y profunda acostada y dormida (fase acumulada: sin saltos al cambiar).
 	local prevBreath = self.breathPhase
-	self.breathPhase += dt * TAU * lerp(0.28, 0.17, sleep)
+	-- Muerta (cadáver): no respira.
+	local dead = (self.model :: Model):GetAttribute("Muerta") == true
+	self.breathPhase += if dead then 0 else dt * TAU * lerp(0.28, 0.17, sleep)
 	local headPos = if self.m.Head then (self.m.Head.Part1 :: BasePart).Position else root.Position
 	if sleep > 0.7 and math.floor(prevBreath / TAU) ~= math.floor(self.breathPhase / TAU) then
 		self:_emit("RespiraDormida", headPos)

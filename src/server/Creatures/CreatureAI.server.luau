@@ -13,6 +13,15 @@
 --     menos y se olvidan antes de quién las atacó; si atacan a uno del grupo, el grupo entero reacciona.
 --   - Movimiento: giro limitado, frena en curvas, se separa de los compañeros, esquiva el cerco y
 --     sigue el terreno. Solo mueve la Root (anclada); las patas las anima cada cliente.
+--   - Vida real (Lucas 2026-12-02): cada una tiene vida (atributos Vida/VidaMax); los golpes la bajan, el
+--     hambre o la sed a cero la lastiman y bien comida y descansada se cura. Crece como el jugador (más rápido
+--     bien comida y tomada) y el cuerpo se rearma cada tanto. Si muere queda un cadáver (tag Cadaver) que las
+--     carnívoras comen y que después desaparece. Las adultas que están bien ponen huevos que eclosionan en
+--     crías de su grupo (con un tope por especie).
+--   - Cerebro por especie: las presas ven a las cazadoras IA (no solo a los jugadores) y huyen; en familia o
+--     colonia una adulta vigila mientras las demás comen o descansan y avisa al grupo; las crías juegan cerca
+--     de la madre; de noche las diurnas duermen y Grieta caza más; la manada caza en grupo la misma presa
+--     abriéndose por los costados; las carnívoras comen carroña y después de comer reposan.
 -- Rendimiento: decide unas pocas veces por segundo (cada vez menos si no hay jugadores cerca)
 -- y el movimiento es una suma de vectores por criatura: cientos de criaturas no pesan.
 
@@ -21,7 +30,13 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local Lighting = game:GetService("Lighting")
+
+local CreatureBuilder = require(ReplicatedStorage.Shared.Creatures.CreatureBuilder)
+local Growth = require(ReplicatedStorage.Shared.Creatures.Growth)
+local Species = require(ReplicatedStorage.Shared.Creatures.Species)
 local SpeciesStats = require(ReplicatedStorage.Shared.Creatures.SpeciesStats)
+local CreatureBody = require(script.Parent.CreatureBody)
 local CreatureCombat = require(script.Parent.CreatureCombat)
 
 local THINK_NEAR = 0.4 -- segundos entre decisiones con jugadores cerca
@@ -29,7 +44,16 @@ local THINK_FAR = 2
 local NEAR_DIST = 200
 local SLEEP_DIST = 400 -- más lejos: ni se mueve (nadie la ve)
 
-type Group = { id: string, members: { Brain }, leader: Brain? }
+type Group = { id: string, members: { Brain }, leader: Brain?, alarmUntil: number, alarm: Model? }
+
+-- Vida real: población y huevos.
+local MAX_PER_SPECIES = 8 -- criaturas IA vivas + huevos por especie (para que no se llene)
+local EGG_MINUTES = { 4, 7 } -- cada cuánto pone un huevo una adulta que está bien (a velocidad 1)
+local HATCH_SECONDS = 90
+local CORPSE_SECONDS = 240 -- un cadáver sin comer desaparece después de esto
+local function speedX(): number
+	return workspace:GetAttribute("CrecimientoX") :: number? or 1
+end
 export type Brain = {
 	model: Model,
 	root: BasePart,
@@ -59,6 +83,9 @@ export type Brain = {
 	nextAttack: number,
 	lockedUntil: number, -- levantándose
 	lastPlayerDist: number,
+	nextEgg: number, -- cuándo puede poner el próximo huevo
+	corpse: Model?, -- carroña que va a comer
+	fullAt: number, -- cuándo terminó de comer mucho (carnívoras reposan después)
 }
 
 local brains: { [Model]: Brain } = {}
@@ -150,10 +177,22 @@ local function track(inst: Instance)
 		nextAttack = 0,
 		lockedUntil = 0,
 		lastPlayerDist = math.huge,
+		nextEgg = os.clock() + rng:NextNumber(EGG_MINUTES[1], EGG_MINUTES[2]) * 60 / speedX(),
+		corpse = nil,
+		fullAt = 0,
 	}
+	-- Vida: la que traiga (al eclosionar, al rearmar el zoo) o la máxima para su edad y tamaño.
+	local maxHp = stats.maxHealth * SpeciesStats.ageScale(age)
+	model:SetAttribute("VidaMax", maxHp)
+	if model:GetAttribute("Vida") == nil then
+		model:SetAttribute("Vida", maxHp)
+	end
+	if model:GetAttribute("EdadCuerpo") == nil then
+		model:SetAttribute("EdadCuerpo", age)
+	end
 	local gid = model:GetAttribute("Grupo") :: string?
 	if gid then
-		local g = groups[gid] or { id = gid, members = {}, leader = nil }
+		local g = groups[gid] or { id = gid, members = {}, leader = nil, alarmUntil = 0, alarm = nil }
 		groups[gid] = g
 		table.insert(g.members, b)
 		if b.role == "Madre" or b.role == "Lider" then
@@ -178,7 +217,20 @@ local function untrack(inst: Instance)
 			table.remove(g.members, i)
 		end
 		if g.leader == b then
+			-- La más vieja del grupo toma el lugar (si no queda adulta, el grupo queda sin líder).
 			g.leader = nil
+			local oldest = 0.75
+			for _, m in g.members do
+				if m.age >= oldest then
+					g.leader, oldest = m, m.age
+				end
+			end
+			if g.leader then
+				g.leader.role = if g.leader.ai.social == "Manada" or g.leader.ai.social == "Colonia"
+					then "Lider"
+					else "Madre"
+				g.leader.model:SetAttribute("Rol", g.leader.role)
+			end
 		end
 	end
 	refreshObstacleFilter()
@@ -196,7 +248,11 @@ end)
 -- ------------------------------------------------------------------------------------------
 -- Percepción
 
--- Jugador (humano o criatura) más cercano y si alguien la atacó hace poco.
+local function isSameGroup(a: Brain, b: Brain): boolean
+	return a.group ~= nil and a.group == b.group
+end
+
+-- Jugador (humano o criatura) o cazadora más cercana, y si alguien la atacó hace poco.
 local function perceive(b: Brain): (Model?, number)
 	local pos = b.root.Position
 	local best, bestD = nil, math.huge
@@ -232,6 +288,26 @@ local function perceive(b: Brain): (Model?, number)
 	local mine = attackerOf(b.model)
 	if mine then
 		return mine, -1 -- -1 = me atacó (amenaza máxima)
+	end
+	-- Presas: las cazadoras IA de otro grupo también son amenaza (más si están cazando o acechando).
+	if not b.ai.hunter then
+		for other, ob in brains do
+			if other ~= b.model and ob.ai.hunter and not isSameGroup(b, ob) and ob.age > 0.4 then
+				local d = (ob.root.Position - pos).Magnitude
+				local k = if ob.behavior == "Cazar" then 0.6 elseif ob.behavior == "Acechar" then 0.85 else 1
+				if d * k < bestD then
+					best, bestD = other, d * k
+				end
+			end
+		end
+	end
+	-- Alarma del grupo: la vigía vio algo y avisó.
+	local g = b.group
+	if g and g.alarm and os.clock() < g.alarmUntil and g.alarm.Parent and g.alarm.PrimaryPart then
+		local d = (g.alarm.PrimaryPart.Position - pos).Magnitude
+		if d < bestD then
+			best, bestD = g.alarm, math.min(d, 12)
+		end
 	end
 	-- Alarma del grupo: si atacaron a uno, todos lo tratan como si los hubieran atacado.
 	if b.group and b.ai.social ~= "Solitaria" then
@@ -304,6 +380,9 @@ local function findPrey(b: Brain, range: number): (Model?, number)
 	local best, bestD = nil, range
 	local function consider(m: Model?)
 		if not m or m == b.model or not m.PrimaryPart or m:GetAttribute("Postura") == "Enterrado" then
+			return
+		end
+		if not CreatureCombat.alive(m) then
 			return
 		end
 		if b.group and m:GetAttribute("Grupo") == b.group.id then
@@ -380,6 +459,10 @@ local function think(b: Brain)
 	local attacked = td == -1
 	-- Las crías ven menos (y piensan más lento, ver el bucle).
 	local perception = 30 * (0.6 + 0.4 * b.scale) * (0.7 + 0.3 * b.age)
+	if b.behavior == "Vigilar" then
+		perception *= 1.6 -- la que vigila ve más lejos
+	end
+	local night = Lighting:GetAttribute("Noche") == true
 	local ai = b.ai
 	local adult = not isYoung(b)
 	local threatNear = attacked or (threat ~= nil and td < perception)
@@ -399,6 +482,41 @@ local function think(b: Brain)
 	if ai.restBias and b.energy < 0.95 then
 		score.Descansar += ai.restBias * (if b.behavior == "Descansar" then 1.6 else 1)
 	end
+	-- De noche las diurnas duermen (cerca de casa); Grieta caza más de noche.
+	if night and not ai.hunter and b.energy < 0.9 then
+		score.Dormir = math.max(score.Dormir, 0.75)
+	end
+	-- Carnívoras: comen carroña; después de una comida grande reposan.
+	local corpse: Model? = nil
+	if b.stats.diet == "Carne" and b.hunger < 0.75 then
+		corpse = if b.behavior == "Carrona" and b.corpse and b.corpse.Parent
+			then b.corpse
+			else CreatureCombat.nearestCorpse(b.root.Position, perception * 2.5)
+		if corpse then
+			score.Carrona = (1 - b.hunger) * 1.15
+		end
+	end
+	if b.stats.diet == "Carne" and now - b.fullAt < 60 then
+		score.Descansar += 0.5
+	end
+	-- Grupo: una adulta vigila mientras las demás comen o descansan.
+	if adult and g and #g.members >= 2 and ai.social ~= "Solitaria" then
+		local someoneWatches, someoneBusy = false, false
+		for _, m in g.members do
+			if m ~= b and m.behavior == "Vigilar" then
+				someoneWatches = true
+			elseif m.behavior == "Comer" or m.behavior == "Descansar" or m.behavior == "Dormir" then
+				someoneBusy = true
+			end
+		end
+		if someoneBusy and not someoneWatches and b.energy > 0.3 then
+			score.Vigilar = 0.45
+		end
+	end
+	-- Crías: juegan cerca de la madre cuando están bien.
+	if not adult and b.energy > 0.5 and b.hunger > 0.5 and b.thirst > 0.5 and not night then
+		score.Jugar = 0.2 + 0.25 * b.rng:NextNumber()
+	end
 	-- Cazadora: acecho agazapada y caza de lo que pase cerca.
 	local prey, preyD = nil, math.huge
 	if ai.hunter and adult then
@@ -410,6 +528,22 @@ local function think(b: Brain)
 			score.Cazar = if ambushing then 1.25 else 0.95
 		elseif ai.ambush and b.hunger < 0.85 then
 			score.Acechar = 0.3
+		end
+		if night and ai.ambush and b.hunger < 0.95 then
+			score.Acechar = math.max(score.Acechar or 0, 0.45)
+		end
+		-- Manada: si una compañera está cazando, se suman a la misma presa.
+		if g then
+			for _, m in g.members do
+				if m ~= b and m.behavior == "Cazar" and m.prey and m.prey.Parent and CreatureCombat.alive(m.prey) then
+					local mp = m.prey.PrimaryPart
+					if mp then
+						prey = m.prey
+						preyD = flat(mp.Position - b.root.Position).Magnitude
+						score.Cazar = math.max(score.Cazar or 0, 1.1)
+					end
+				end
+			end
 		end
 		if b.behavior == "Cazar" and b.prey and b.prey.Parent and now - b.since < 15 then
 			prey = b.prey
@@ -466,16 +600,28 @@ local function think(b: Brain)
 		-- Con una amenaza cerca nadie se queda dormido.
 		score.Dormir, score.Descansar = 0, 0
 	end
+	-- La que vigila (o una adulta que vio a una cazadora) avisa al grupo.
+	if g and threat and threatNear and adult and (b.behavior == "Vigilar" or (threat ~= nil and brains[threat] ~= nil)) then
+		g.alarm, g.alarmUntil = threat, now + 8
+	end
 	b.threat = threat
 	-- Para ver en Studio cómo está (Propiedades > Atributos).
 	b.model:SetAttribute("IA_Hambre", math.floor(b.hunger * 100) / 100)
 	b.model:SetAttribute("IA_Sed", math.floor(b.thirst * 100) / 100)
 	b.model:SetAttribute("IA_Energia", math.floor(b.energy * 100) / 100)
+	b.model:SetAttribute("IA_Edad", math.floor(b.age * 100) / 100)
 
 	-- Conductas con duración: no se interrumpen salvo por algo urgente.
 	local current = b.behavior
 	if
-		(current == "Comer" or current == "Excavar" or current == "Beber" or current == "Acechar")
+		(
+			current == "Comer"
+			or current == "Excavar"
+			or current == "Beber"
+			or current == "Acechar"
+			or current == "Vigilar"
+			or current == "Jugar"
+		)
 		and now < b.until_
 		and not threatNear
 		and not (current == "Acechar" and score.Cazar)
@@ -567,6 +713,46 @@ local function think(b: Brain)
 				b.until_ = now + b.rng:NextNumber(5, 8)
 			end
 		end
+	elseif best == "Carrona" and corpse and corpse.PrimaryPart then
+		b.corpse = corpse
+		local cp = corpse.PrimaryPart.Position
+		local reach = b.bodyLen * 0.6 + sizeOf(corpse) * 0.45
+		if flat(cp - pos).Magnitude > reach then
+			b.target = cp
+			b.speed = if b.hunger < 0.3 then trot else walk
+			if b.model:GetAttribute("Accion") == "Comer" then
+				b.model:SetAttribute("Accion", nil)
+			end
+		else
+			b.target = nil
+			b.speed = 0
+			local look = flat(cp - pos)
+			if look.Magnitude > 0.1 then
+				b.root.CFrame = CFrame.lookAt(pos, pos + look)
+			end
+			if b.model:GetAttribute("Accion") ~= "Comer" then
+				b.model:SetAttribute("Accion", "Comer")
+				b.model:SetAttribute("AccionId", (b.model:GetAttribute("AccionId") :: number? or 0) + 1)
+			end
+		end
+	elseif best == "Vigilar" then
+		-- Parada, cabeza alta, mirando alrededor (el animador mira solo); un rato largo.
+		if now - b.since < 0.1 then
+			b.until_ = now + b.rng:NextNumber(10, 18)
+		end
+		b.target = nil
+		b.speed = 0
+	elseif best == "Jugar" then
+		-- Trotecitos cortos alrededor de la madre (o de su casa).
+		if now - b.since < 0.1 then
+			b.until_ = now + b.rng:NextNumber(4, 7)
+		end
+		if not b.target or flat(b.target - pos).Magnitude < 1.5 then
+			local center = if leader and leader ~= b then leader.root.Position else b.home
+			local a = b.rng:NextNumber(0, 2 * math.pi)
+			b.target = center + Vector3.new(math.cos(a), 0, math.sin(a)) * b.rng:NextNumber(3, 7)
+		end
+		b.speed = trot
 	elseif best == "Acechar" then
 		-- Quieta y agazapada; se queda un rato esperando que pase algo.
 		if b.model:GetAttribute("Agazapado") ~= true then
@@ -584,6 +770,16 @@ local function think(b: Brain)
 		local stalking = now - b.since < 1.5 and dist > b.bodyLen * 2
 		b.model:SetAttribute("Agazapado", if stalking then true else nil)
 		b.target = tp
+		-- Manada: las demás se abren por los costados para rodearla (cerca, van directo).
+		if g and leader and leader ~= b and dist > b.bodyLen * 3 then
+			local i = table.find(g.members, b) or 1
+			local side = if i % 2 == 0 then 1 else -1
+			local to = flat(tp - pos)
+			if to.Magnitude > 0.1 then
+				local right = to.Unit:Cross(Vector3.yAxis)
+				b.target = tp + right * side * math.min(dist * 0.4, 10)
+			end
+		end
 		b.speed = if stalking then (b.stats.crouch or walk) * sp else sprint
 		if now >= b.nextAttack and rel.Z < 0 and dist < b.bodyLen * 0.9 + sizeOf(prey) * 0.4 then
 			b.nextAttack = now + (CreatureCombat.attack(b.model, b.stats.frontAttack, "IA") or 1) + 0.4
@@ -647,7 +843,19 @@ local function updateNeeds(b: Brain, dt: number)
 				b.model:GetAttribute("Species") :: string?
 			)
 	b.hunger = math.max(0, b.hunger - dt / (if running then 120 else 240))
-	if b.behavior == "Comer" then
+	if b.behavior == "Carrona" and b.model:GetAttribute("Accion") == "Comer" and b.corpse then
+		if b.corpse.Parent then
+			local took = CreatureCombat.eatCorpse(b.corpse, dt * 0.04)
+			b.hunger = math.min(1, b.hunger + took * 2)
+		end
+		if not b.corpse.Parent or b.hunger > 0.97 then
+			if b.hunger > 0.9 then
+				b.fullAt = os.clock()
+			end
+			b.corpse = nil
+			startBehavior(b, "Explorar")
+		end
+	elseif b.behavior == "Comer" then
 		b.hunger = math.min(1, b.hunger + dt / 8)
 	elseif b.behavior == "Excavar" then
 		b.hunger = math.min(1, b.hunger + dt / 20)
@@ -669,6 +877,156 @@ local function updateNeeds(b: Brain, dt: number)
 		local leaderRests = leader and leader ~= b and leader.model:GetAttribute("Postura") ~= nil
 		if not leaderRests then
 			startBehavior(b, "Explorar")
+		end
+	end
+end
+
+-- ------------------------------------------------------------------------------------------
+-- Vida: salud, crecimiento, muerte y huevos
+
+local function speciesCount(name: string): number
+	local n = 0
+	for _, b in brains do
+		if b.model:GetAttribute("Species") == name then
+			n += 1
+		end
+	end
+	for _, egg in CollectionService:GetTagged("HuevoIA") do
+		if egg:GetAttribute("HuevoDe") == name then
+			n += 1
+		end
+	end
+	return n
+end
+
+-- Muere: queda el cadáver (sin IA) con carne para las carnívoras y después desaparece.
+local function die(b: Brain)
+	local m = b.model
+	untrack(m)
+	m:SetAttribute("IA", nil)
+	m:SetAttribute("Muerta", true)
+	m:SetAttribute("IA_Estado", "Muerta")
+	m:SetAttribute("Accion", nil)
+	m:SetAttribute("Agazapado", nil)
+	m:SetAttribute("Grupo", nil)
+	m:SetAttribute("Postura", if b.stats.burrow then "Acostado" else "Durmiendo")
+	m:SetAttribute("Carne", b.stats.maxHealth * b.scale / 100)
+	CollectionService:AddTag(m, "Cadaver")
+	task.delay(CORPSE_SECONDS, function()
+		if m.Parent then
+			m:Destroy()
+		end
+	end)
+end
+
+-- Pone un huevo atrás suyo; eclosiona en una cría de su grupo.
+local function layEgg(b: Brain)
+	local name = b.model:GetAttribute("Species") :: string
+	local def = (Species :: any)["Huevo" .. name]
+	if not def then
+		return
+	end
+	local cf = b.root.CFrame
+	local p = cf.Position - cf.LookVector * b.bodyLen * 0.7
+	local gy = groundAt(p) or p.Y
+	local egg = CreatureBuilder.build(def, CFrame.new(p.X, gy, p.Z) * cf.Rotation, { age = 1 })
+	egg:SetAttribute("HuevoDe", name)
+	egg:SetAttribute("Grupo", if b.group then b.group.id else nil)
+	egg:SetAttribute("Eclosion", os.clock() + HATCH_SECONDS / speedX())
+	CollectionService:AddTag(egg, "HuevoIA")
+	egg.Parent = b.model.Parent
+end
+
+local function hatch(egg: Model)
+	local name = egg:GetAttribute("HuevoDe") :: string
+	local def = (Species :: any)[name]
+	local at = egg:GetPivot()
+	local parent = egg.Parent
+	local gid = egg:GetAttribute("Grupo")
+	egg:Destroy()
+	if not def or not parent then
+		return
+	end
+	local p = at.Position
+	local gy = groundAt(p) or p.Y
+	local cria = CreatureBuilder.build(
+		def,
+		CFrame.new(p.X, gy, p.Z) * at.Rotation,
+		{ age = 0, size = SpeciesStats.randomSize(name) }
+	)
+	cria:SetAttribute("IA", true)
+	cria:SetAttribute("Rol", "Cria")
+	if gid then
+		cria:SetAttribute("Grupo", gid)
+	end
+	cria.Parent = parent
+end
+
+-- Cada medio segundo: vida según hambre, sed y descanso; edad y cuerpo; huevos.
+local function life(b: Brain, dt: number)
+	local m = b.model
+	local maxHp = m:GetAttribute("VidaMax") :: number? or b.stats.maxHealth
+	local hp = m:GetAttribute("Vida") :: number? or maxHp
+	if hp <= 0 then
+		die(b)
+		return
+	end
+	local delta = 0
+	if b.hunger <= 0 then
+		delta -= maxHp / 150 -- muerta de hambre: ~2.5 min hasta morir
+	end
+	if b.thirst <= 0 then
+		delta -= maxHp / 110
+	end
+	if b.hunger > 0.4 and b.thirst > 0.4 then
+		local posture = m:GetAttribute("Postura")
+		local k = if posture == "Durmiendo" then 3 elseif posture then 2 else 1
+		delta += maxHp / 180 * k
+	end
+	local newHp = math.clamp(hp + delta * dt, 0, maxHp)
+	if newHp ~= hp then
+		m:SetAttribute("Vida", newHp)
+	end
+	if newHp <= 0 then
+		die(b)
+		return
+	end
+	-- Crece como el jugador: siempre, más rápido bien comida y tomada.
+	if b.age < 1 then
+		b.age = math.min(1, b.age + Growth.perSecond(b.hunger, b.thirst) * dt * speedX())
+		m:SetAttribute("Age", b.age)
+		local built = m:GetAttribute("EdadCuerpo") :: number? or b.age
+		if b.age - built >= Growth.STEP or (b.age >= 1 and built < 1) then
+			m:SetAttribute("EdadCuerpo", b.age)
+			if CreatureBody.regrow(m, b.age) then
+				b.scale = SpeciesStats.ageScale(b.age)
+				local rear = m:FindFirstChild("Rear") :: BasePart?
+				local chest = m:FindFirstChild("Chest") :: BasePart?
+				b.bodyLen = (if rear then rear.Size.Z else 2) + (if chest then chest.Size.Z else 2)
+				local newMax = b.stats.maxHealth * b.scale
+				m:SetAttribute("VidaMax", newMax)
+				m:SetAttribute("Vida", newHp / maxHp * newMax)
+			end
+		end
+		if b.age >= 0.5 and b.role == "Cria" then
+			b.role = "Joven"
+			m:SetAttribute("Rol", "Joven")
+		end
+	end
+	-- Huevos: la adulta que manda en su grupo (o la solitaria), bien comida, tomada y sana.
+	local now = os.clock()
+	local breeder = b.role == "Madre" or b.role == "Lider" or (b.ai.social == "Solitaria" and b.group == nil)
+	if b.age >= 1 and breeder and now >= b.nextEgg then
+		b.nextEgg = now + b.rng:NextNumber(EGG_MINUTES[1], EGG_MINUTES[2]) * 60 / speedX()
+		local name = m:GetAttribute("Species") :: string
+		if
+			b.hunger > 0.6
+			and b.thirst > 0.6
+			and newHp > maxHp * 0.7
+			and b.behavior ~= "Huir"
+			and speciesCount(name) < MAX_PER_SPECIES
+		then
+			layEgg(b)
 		end
 	end
 end
@@ -772,6 +1130,9 @@ end
 -- ------------------------------------------------------------------------------------------
 -- Bucle
 
+local lifeT: { [Brain]: number } = setmetatable({}, { __mode = "k" }) :: any
+local nextHatchCheck = 0
+
 RunService.Heartbeat:Connect(function(dt)
 	local now = os.clock()
 	for model, b in brains do
@@ -787,8 +1148,27 @@ RunService.Heartbeat:Connect(function(dt)
 			b.nextThink = now + (if far then THINK_FAR else THINK_NEAR * slow) * b.rng:NextNumber(0.8, 1.2)
 		end
 		updateNeeds(b, dt)
+		lifeT[b] = (lifeT[b] or 0) + dt
+		if lifeT[b] >= 0.5 then
+			local t = lifeT[b]
+			lifeT[b] = 0
+			life(b, t)
+			if not brains[model] then
+				continue -- murió
+			end
+		end
 		if b.lastPlayerDist < SLEEP_DIST then
 			move(b, dt)
+		end
+	end
+	-- Huevos puestos por la IA: eclosionan a su hora.
+	if now >= nextHatchCheck then
+		nextHatchCheck = now + 1
+		for _, egg in CollectionService:GetTagged("HuevoIA") do
+			local at = egg:GetAttribute("Eclosion") :: number?
+			if egg:IsA("Model") and at and now >= at then
+				hatch(egg)
+			end
 		end
 	end
 end)

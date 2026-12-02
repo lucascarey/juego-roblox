@@ -146,8 +146,14 @@ input.OnServerEvent:Connect(function(player: Player, kind: unknown, value: unkno
 		end
 	elseif kind == "Comer" and typeof(value) == "boolean" then
 		-- Herbívoras: E sobre el pasto come mientras se mantenga (Growth.server suma la comida).
+		-- Carnívoras: E junto a un cadáver come carne.
 		local stats = SpeciesStats.get(model:GetAttribute("Species") :: string? or "")
-		local grazer = stats ~= nil and stats.diet ~= "Carne"
+		local root = model.PrimaryPart
+		local grazer = stats ~= nil
+			and (
+				stats.diet ~= "Carne"
+				or (root ~= nil and CreatureCombat.nearestCorpse(root.Position, 6 + root.Size.Z * 2) ~= nil)
+			)
 		if value and grazer and not model:GetAttribute("Postura") and os.clock() >= (busyUntil[player] or 0) then
 			model:SetAttribute("Accion", "Comer")
 			model:SetAttribute("AccionId", (model:GetAttribute("AccionId") :: number? or 0) + 1)

@@ -377,6 +377,24 @@ local function waterDepth(root: BasePart): number
 	return if dry then math.max(0, wet.Position.Y - dry.Position.Y) else 0
 end
 
+-- ¿Hay un cadáver con carne al alcance de la boca?
+local function nearCorpse(s: State): boolean
+	local root = s.model.PrimaryPart
+	if not root then
+		return false
+	end
+	for _, c in CollectionService:GetTagged("Cadaver") do
+		if c:IsA("Model") and c.PrimaryPart and (c:GetAttribute("Carne") :: number? or 0) > 0 then
+			local size = c:GetExtentsSize()
+			local reach = root.Size.Z * 0.8 + math.max(size.X, size.Z) * 0.5 + 2
+			if ((c.PrimaryPart.Position - root.Position) * Vector3.new(1, 0, 1)).Magnitude < reach then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 -- Parada sobre una zona de excavación (montículo de tierra): ahí E excava en vez de comer.
 local function onDigZone(s: State): boolean
 	local root = s.model.PrimaryPart
@@ -442,6 +460,10 @@ UserInputService.InputBegan:Connect(function(io, processed)
 		-- Sobre el agua, E bebe mientras se mantenga apretada.
 		s.drinking = true
 		input:FireServer("Beber", true)
+	elseif io.KeyCode == Enum.KeyCode.E and s.stats.diet == "Carne" and nearCorpse(s) then
+		-- Carnívoras: junto a un cadáver, E come carne mientras se mantenga.
+		s.eating = true
+		input:FireServer("Comer", true)
 	elseif io.KeyCode == Enum.KeyCode.E and s.stats.diet ~= "Carne" and not onDigZone(s) then
 		-- Herbívoras: fuera de la zona de excavación, E come pasto mientras se mantenga.
 		s.eating = true

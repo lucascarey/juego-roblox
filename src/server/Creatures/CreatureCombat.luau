@@ -85,6 +85,9 @@ function CreatureCombat.resolve(attacker: Model, kind: string, attackerName: str
 		if group and t:GetAttribute("Grupo") == group then
 			continue -- no pegarle a la propia familia/manada
 		end
+		if t:GetAttribute("Muerta") then
+			continue -- cadáveres: se comen, no se pelean
+		end
 		if prey and kind == "Mordisco" and t ~= prey then
 			continue
 		end
@@ -130,9 +133,7 @@ function CreatureCombat.resolve(attacker: Model, kind: string, attackerName: str
 			-- Caparazón: el que recibe el golpe puede tener armadura.
 			local tStats = SpeciesStats.get(t:GetAttribute("Species") :: string? or "")
 			dmg *= if tStats and tStats.armor then tStats.armor else 1
-			if hum then
-				hum:TakeDamage(dmg)
-			end
+			CreatureCombat.damage(t, dmg)
 			t:SetAttribute("AtacadoPor", attackerName)
 			t:SetAttribute("AtacadoEn", os.clock())
 			t:SetAttribute("Golpe", os.clock()) -- el cliente salpica sangre
@@ -143,6 +144,59 @@ function CreatureCombat.resolve(attacker: Model, kind: string, attackerName: str
 		CreatureCombat.feed(attacker, Growth.BITE_FOOD * #hits)
 	end
 	return hits
+end
+
+-- Daño: a los personajes con Humanoid (jugadores) por el Humanoid; a las criaturas IA por su atributo Vida
+-- (CreatureAI las mata cuando llega a 0).
+function CreatureCombat.damage(t: Model, dmg: number)
+	local hum = t:FindFirstChildOfClass("Humanoid")
+	if hum then
+		hum:TakeDamage(dmg)
+		return
+	end
+	local vida = t:GetAttribute("Vida") :: number?
+	if vida then
+		t:SetAttribute("Vida", math.max(0, vida - dmg))
+	end
+end
+
+-- ¿Está viva? (jugador con vida o criatura IA con Vida > 0; los cadáveres no).
+function CreatureCombat.alive(t: Model): boolean
+	if t:GetAttribute("Muerta") then
+		return false
+	end
+	local hum = t:FindFirstChildOfClass("Humanoid")
+	if hum then
+		return hum.Health > 0
+	end
+	local vida = t:GetAttribute("Vida") :: number?
+	return vida == nil or vida > 0
+end
+
+-- Cadáver con carne más cercano a una posición (dentro de range).
+function CreatureCombat.nearestCorpse(pos: Vector3, range: number): Model?
+	local best, bestD = nil, range
+	for _, m in CollectionService:GetTagged("Cadaver") do
+		if m:IsA("Model") and m.PrimaryPart and (m:GetAttribute("Carne") :: number? or 0) > 0 then
+			local d = ((m.PrimaryPart.Position - pos) * Vector3.new(1, 0, 1)).Magnitude
+			if d < bestD then
+				best, bestD = m, d
+			end
+		end
+	end
+	return best
+end
+
+-- Come de un cadáver: le saca carne (cuando se termina, desaparece). Devuelve cuánto comió.
+function CreatureCombat.eatCorpse(corpse: Model, amount: number): number
+	local meat = corpse:GetAttribute("Carne") :: number? or 0
+	local took = math.min(meat, amount)
+	meat -= took
+	corpse:SetAttribute("Carne", meat)
+	if meat <= 0 then
+		corpse:Destroy()
+	end
+	return took
 end
 
 function CreatureCombat.feed(model: Model, amount: number)

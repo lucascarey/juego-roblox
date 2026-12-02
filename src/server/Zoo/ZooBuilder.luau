@@ -303,7 +303,8 @@ local function digZone(parent: Instance, pen: Pen)
 			zone,
 			"Tierra" .. i,
 			V(size, size, size),
-			CFrame.new(x, y, z) * CFrame.Angles(rng:NextNumber(-0.3, 0.3), rng:NextNumber(0, math.pi), rng:NextNumber(-0.3, 0.3)),
+			CFrame.new(x, y, z)
+				* CFrame.Angles(rng:NextNumber(-0.3, 0.3), rng:NextNumber(0, math.pi), rng:NextNumber(-0.3, 0.3)),
 			dirt[rng:NextInteger(1, #dirt)],
 			Enum.Material.Ground
 		)
@@ -312,14 +313,8 @@ local function digZone(parent: Instance, pen: Pen)
 		cube.CanTouch = false
 	end
 	local R_ZONE = R + 1.5
-	local marker = block(
-		zone,
-		"Centro",
-		V(2 * R_ZONE, 1, 2 * R_ZONE),
-		CFrame.new(c.X, ground, c.Z),
-		dirt[1],
-		Enum.Material.Ground
-	)
+	local marker =
+		block(zone, "Centro", V(2 * R_ZONE, 1, 2 * R_ZONE), CFrame.new(c.X, ground, c.Z), dirt[1], Enum.Material.Ground)
 	marker.Transparency = 1
 	marker.CanCollide = false
 	marker.CanQuery = false
