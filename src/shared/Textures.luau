@@ -7,7 +7,7 @@ return {
 	-- Atlas de cada especie (tools/creatures.py).
 	Atlas = {
 		Cuadrupedo = "rbxassetid://100673216757102",
-		Musgo = "rbxassetid://97383471487994",
+		Musgo = "rbxassetid://115470799610198",
 		HuevoMusgo = "rbxassetid://86779088667442",
 		Grieta = "rbxassetid://108632216192330",
 		HuevoGrieta = "rbxassetid://105701807455976",

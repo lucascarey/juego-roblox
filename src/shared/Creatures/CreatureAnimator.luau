@@ -434,16 +434,6 @@ function CreatureAnimator.new(model: Model)
 	self.action = { name = nil :: string?, id = nil :: number?, t = 0, eat = newSpring() }
 	self.gallop = 0
 	self.tailYaw, self.tailPitch, self.whip = 0, 0, 0
-	-- Cargando el salto: la cola se mece de lado a lado tomando impulso (lo demás sigue igual).
-	self.chargeW = self.chargeW or newSpring()
-	step(self.chargeW, if model:GetAttribute("Cargando") then 1 else 0, 3, 1, dt)
-	if self.chargeW.x > 0.01 then
-		self.tailYaw += math.sin(self.t * 7) * 0.6 * self.chargeW.x
-	end
-	-- Salto con agarre: pose de patas adelante en el vuelo y mientras está agarrada a la presa.
-	self.latched = model:GetAttribute("Agarrado") ~= nil
-	self.pounceW = self.pounceW or newSpring()
-	step(self.pounceW, if self.latched or name == "Abalanzarse" then 1 else 0, 4, 1, dt)
 	self.pose = {
 		rest = newSpring(),
 		sleep = newSpring(),

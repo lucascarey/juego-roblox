@@ -167,7 +167,20 @@ local function randomSize(species: string, rng: Random?): number
 	return (rng or Random.new()):NextNumber(r[1], r[2])
 end
 
+-- Daño base (adulta) de un ataque de la especie; el combate y el HUD usan el mismo número.
+local function attackDamage(st: Stats, kind: string): number
+	if kind == "Coletazo" then
+		return st.damageTail
+	elseif kind == "Mordisco" then
+		return st.damageBite or st.damageHead
+	elseif st.damage and st.damage[kind] then
+		return st.damage[kind]
+	end
+	return st.damageHead
+end
+
 return {
+	attackDamage = attackDamage,
 	randomSize = randomSize,
 	get = function(species: string): Stats?
 		return SpeciesStats[species]

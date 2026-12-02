@@ -27,7 +27,9 @@ local function watchHits(model: Model)
 		if body then
 			local anim = animators[model]
 			local size = if anim and anim.legLen then anim.legLen else 3.4
-			local top = body.Position + Vector3.new(0, body.Size.Y * 0.4, 0)(CreatureFX :: any).blood(top, size)
+			local top = body.Position + Vector3.new(0, body.Size.Y * 0.4, 0)
+			local fx = CreatureFX :: any
+			fx.blood(top, size)
 		end
 	end)
 end

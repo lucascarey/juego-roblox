@@ -84,6 +84,22 @@ local healthFill = bar(10, "Vida", COLORS.health)
 local staminaFill = bar(30, "Stamina", COLORS.stamina)
 local stateLabel = label(bars, "", 13, COLORS.text)
 
+-- Stats de la criatura (arriba de las barras): vida, velocidad y daño de cada ataque, según especie y edad.
+local statsPanel = Instance.new("Frame")
+statsPanel.Name = "Stats"
+statsPanel.AnchorPoint = Vector2.new(0, 1)
+statsPanel.Position = UDim2.new(0, 16, 1, -98)
+statsPanel.Size = UDim2.fromOffset(240, 88)
+statsPanel.BackgroundColor3 = COLORS.panel
+statsPanel.BackgroundTransparency = 0.25
+statsPanel.Parent = gui
+corner(statsPanel, 10)
+local statsText = label(statsPanel, "", 13, COLORS.text)
+statsText.Position = UDim2.fromOffset(12, 8)
+statsText.Size = UDim2.new(1, -24, 1, -16)
+statsText.TextYAlignment = Enum.TextYAlignment.Top
+statsText.RichText = true
+
 -- Barra de carga del salto con agarre (abajo al centro, solo mientras se carga).
 local chargeBar = Instance.new("Frame")
 chargeBar.Name = "CargaSalto"
@@ -236,6 +252,25 @@ local function onCharacter(ch: Model)
 	}
 	gui.Enabled = true
 	-- Cada especie tiene sus ataques: la guía muestra los de esta.
+	local spd =
+		SpeciesStats.speedScale(ch:GetAttribute("Age") :: number? or 1, ch:GetAttribute("Size") :: number?, species)
+	local function dmg(kind: string): string
+		local v = SpeciesStats.attackDamage(stats, kind) * scale
+		local bonus = stats.runBonus and stats.runBonus[kind]
+		return string.format("%d", math.round(v))
+			.. (if bonus then string.format(" (corriendo hasta %d)", math.round(v * (1 + bonus))) else "")
+	end
+	statsText.Text = string.format(
+		"<b>%s</b>\nVida %d  ·  Velocidad %.1f / %.1f\n%s: %s\n%s: %s",
+		species :: string,
+		math.round(stats.maxHealth * scale),
+		stats.walk * spd,
+		stats.sprint * spd,
+		stats.primary,
+		dmg(stats.primary),
+		if stats.pounce then "Salto con agarre" else stats.secondary,
+		dmg(stats.secondary)
+	)
 	guideDesc[3].Text = if stats.canJump == false then "Levantarse (no salta: es pesado)" else "Saltar / levantarse"
 	guideDesc[4].Text = stats.primary
 	guideDesc[5].Text = if stats.pounce
