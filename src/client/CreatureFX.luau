@@ -54,12 +54,28 @@ local function near(pos: Vector3): boolean
 	return cam ~= nil and (cam.CFrame.Position - pos).Magnitude < MAX_DIST
 end
 
+-- Sonidos sonando a la vez. Medido en Play (03/12): con todas las criaturas caminando había ~115 sonidos
+-- vivos (cada pisada creaba 4 instancias y cargaba un audio): ahora hay un tope y las pisadas solo suenan cerca.
+local MAX_SOUNDS = 14
+local STEP_DIST = 45
+local active = 0
+
 -- Sonido 3D de una sola vez en una posición.
 local function sound(kind: string, pos: Vector3, volume: number, pitch: number)
 	local list = SOUNDS[kind]
-	if not list then
+	if not list or active >= MAX_SOUNDS then
 		return
 	end
+	if kind == "paso" then
+		local cam = workspace.CurrentCamera
+		if not cam or (cam.CFrame.Position - pos).Magnitude > STEP_DIST then
+			return
+		end
+	end
+	active += 1
+	task.delay(1.5, function()
+		active -= 1
+	end)
 	local att = Instance.new("Attachment")
 	att.WorldPosition = pos
 	att.Parent = workspace.Terrain
@@ -77,7 +93,7 @@ local function sound(kind: string, pos: Vector3, volume: number, pitch: number)
 	wire.TargetInstance = emitter
 	wire.Parent = att
 	player:Play()
-	Debris:AddItem(att, 4)
+	Debris:AddItem(att, 2.5)
 end
 
 type Burst = {
