@@ -440,6 +440,9 @@ UserInputService.InputBegan:Connect(function(io, processed)
 		end
 	elseif io.KeyCode == Enum.KeyCode.Space and posture then
 		standUp(s)
+	elseif io.KeyCode == Enum.KeyCode.Space and s.model:GetAttribute("Agarrado") then
+		-- Enganchada encima de una presa: espacio también la suelta (Lucas 2026-12-03).
+		input:FireServer("Soltar")
 	elseif busy then
 		return
 	elseif io.KeyCode == Enum.KeyCode.C and s.stats.crouch then

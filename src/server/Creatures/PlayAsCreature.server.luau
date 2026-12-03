@@ -14,6 +14,7 @@ local Species = require(ReplicatedStorage.Shared.Creatures.Species)
 local SpeciesStats = require(ReplicatedStorage.Shared.Creatures.SpeciesStats)
 local CreatureCombat = require(script.Parent.CreatureCombat)
 local Pounce = require(script.Parent.Pounce)
+local Ragdoll = require(script.Parent.Ragdoll)
 local Excavation = require(script.Parent.Parent.World.Excavation)
 
 local remotes = ReplicatedStorage:FindFirstChild("Remotes") or Instance.new("Folder")
@@ -72,6 +73,11 @@ local function becomeCreature(player: Player, speciesName: string, age: number, 
 	hum.Health = hum.MaxHealth
 	hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 	hum.Parent = model
+	-- Al morir cae floja (ragdoll) hasta que reaparece.
+	hum.Died:Connect(function()
+		Pounce.release(model)
+		Ragdoll.apply(model)
+	end)
 	model:SetAttribute("Jugador", player.UserId)
 	-- Nace con la panza y el agua a medias: tiene que comer y tomar para crecer rápido (Growth.server).
 	model:SetAttribute("Hambre", 0.6)

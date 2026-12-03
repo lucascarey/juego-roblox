@@ -41,6 +41,66 @@ local function sizeOf(model: Model): (number, number)
 	return len, tail
 end
 
+-- Caja de cada modelo (cacheada un instante: GetBoundingBox recorre todas las piezas).
+local boxCache: { [Model]: { cf: CFrame, half: Vector3, at: number } } = setmetatable({}, { __mode = "k" }) :: any
+local function boxOf(m: Model): (CFrame, Vector3)
+	local now = os.clock()
+	local c = boxCache[m]
+	if not c or now - c.at > 0.15 then
+		local cf, size = m:GetBoundingBox()
+		c = { cf = cf, half = size / 2, at = now }
+		boxCache[m] = c
+	end
+	local cc = c :: { cf: CFrame, half: Vector3, at: number }
+	return cc.cf, cc.half
+end
+
+-- Punto de la caja de un modelo más cercano a p (p mismo si está adentro).
+function CreatureCombat.closestPoint(m: Model, p: Vector3): Vector3
+	local cf, half = boxOf(m)
+	local rel = cf:PointToObjectSpace(p)
+	return cf:PointToWorldSpace(
+		Vector3.new(
+			math.clamp(rel.X, -half.X, half.X),
+			math.clamp(rel.Y, -half.Y, half.Y),
+			math.clamp(rel.Z, -half.Z, half.Z)
+		)
+	)
+end
+
+-- ¿El golpe kind, tirado desde cf (atacante con ese largo de cuerpo y de cola), alcanza al modelo t?
+-- Se mide contra la parte del cuerpo de t más cercana (su caja), no contra su centro: contra criaturas
+-- grandes (Musgo, Vigía) los golpes de frente nunca llegaban al centro y la IA "no acertaba"
+-- (Lucas 2026-12-03). Las áreas son además un poco más generosas que antes.
+function CreatureCombat.reaches(cf: CFrame, bodyLen: number, tailLen: number, kind: string, t: Model): boolean
+	local back = kind == "Coletazo" or kind == "Coz"
+	-- Origen: la punta de donde sale el golpe (hocico adelante, ancas atrás).
+	local origin = cf.Position + cf.LookVector * (if back then -bodyLen * 0.5 else bodyLen * 0.5)
+	local q = CreatureCombat.closestPoint(t, origin)
+	local rel = cf:PointToObjectSpace(q)
+	local dist = Vector3.new(rel.X, 0, rel.Z).Magnitude
+	if math.abs(rel.Y) > bodyLen * 1.2 + 2 then
+		return false -- muy arriba o muy abajo
+	end
+	if kind == "Coletazo" then
+		-- Semicírculo detrás del animal (+Z es atrás), de radio medio cuerpo + cola.
+		return rel.Z >= -bodyLen * 0.1 and dist < bodyLen * 0.55 + tailLen + 0.5
+	elseif kind == "Coz" then
+		-- Patada de caballo: atrás, cerca (las patas traseras), un poco más ancho que el cuerpo.
+		return rel.Z > 0 and dist < bodyLen * 1.25 + 0.5 and math.abs(rel.X) < bodyLen * 0.7
+	elseif kind == "Mazazo" then
+		-- Cuello largo: la cabeza cae lejos adelante.
+		return rel.Z < bodyLen * 0.1 and dist < bodyLen * 1.65 + 0.5 and math.abs(rel.X) < bodyLen * 0.75
+	end
+	-- Cabezazo, mordisco, pinzazo, empujón, pisotón: adelante, cerca, con un cono ancho.
+	return rel.Z < bodyLen * 0.1 and dist < bodyLen * 1.05 + 0.8 and math.abs(rel.X) < bodyLen * 0.65 + 0.4
+end
+
+-- Largo de cuerpo y de cola del atacante (para la IA, que decide si ya está a tiro).
+CreatureCombat.sizeOf = function(m: Model): (number, number)
+	return sizeOf(m)
+end
+
 -- Candidatos: personajes de jugadores y criaturas (menos el atacante y los huevos).
 local function targets(attacker: Model): { Model }
 	local out = {}
@@ -91,32 +151,7 @@ function CreatureCombat.resolve(attacker: Model, kind: string, attackerName: str
 		if prey and kind == "Mordisco" and t ~= prey then
 			continue
 		end
-		local tp = (t.PrimaryPart :: BasePart).Position
-		local rel = cf:PointToObjectSpace(tp)
-		local flat = Vector3.new(rel.X, 0, rel.Z)
-		local dist = flat.Magnitude
-		local hit = false
-		if prey and kind == "Mordisco" then
-			hit = true
-		elseif kind == "Coletazo" then
-			-- Semicírculo detrás del animal (+Z es atrás), de radio medio cuerpo + cola.
-			hit = dist < bodyLen * 0.5 + tailLen and rel.Z >= 0
-		elseif kind == "Coz" then
-			-- Patada de caballo: atrás, cerca (las patas traseras), un poco más ancho que el cuerpo.
-			hit = rel.Z > 0 and dist < bodyLen * 1.1 and math.abs(rel.X) < bodyLen * 0.55
-		elseif kind == "Mazazo" then
-			-- Cuello largo: la cabeza cae lejos adelante.
-			hit = rel.Z < 0 and dist < bodyLen * 1.5 and math.abs(rel.X) < bodyLen * 0.6
-		elseif
-			kind == "Cabezazo"
-			or kind == "Mordisco"
-			or kind == "Pinzazo"
-			or kind == "Empujon"
-			or kind == "Pisoton"
-		then
-			-- Adelante, cerca.
-			hit = rel.Z < 0 and dist < bodyLen * 0.9 and math.abs(rel.X) < bodyLen * 0.5
-		end
+		local hit = if prey and kind == "Mordisco" then true else CreatureCombat.reaches(cf, bodyLen, tailLen, kind, t)
 		-- Enterrado (Hermitaño): intocable.
 		if hit and t:GetAttribute("Postura") == "Enterrado" then
 			hit = false

@@ -40,7 +40,18 @@ end
 
 local lastPos: { [Model]: Vector3 } = setmetatable({}, { __mode = "k" }) :: any
 
-RunService.Heartbeat:Connect(function(dt)
+-- Rendimiento: 4 veces por segundo y no cada cuadro. Cada atributo que cambia (Hambre, Sed, Crecimiento,
+-- Age) viaja a todos los clientes: a 60 por segundo eran cientos de mensajes por jugador.
+local TICK = 0.25
+local acc = 0
+
+RunService.Heartbeat:Connect(function(frameDt)
+	acc += frameDt
+	if acc < TICK then
+		return
+	end
+	local dt = acc
+	acc = 0
 	local x = workspace:GetAttribute("CrecimientoX") :: number? or 1
 	for _, p in Players:GetPlayers() do
 		local model = myCreature(p)

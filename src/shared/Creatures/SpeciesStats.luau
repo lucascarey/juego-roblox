@@ -49,6 +49,13 @@ export type Behavior = {
 	hunter: boolean?, -- con hambre ataca a otras criaturas y jugadores más chicos que ella
 	restBias: number?, -- ganas de descansar aunque no esté cansada (sedentaria: alto)
 	flee: number?, -- 0..1: qué tan rápido huye un adulto (más alto = más miedosa)
+	-- Temperamento (CreatureAI, Lucas 2026-12-03): cómo reacciona ante una amenaza.
+	--   "Territorial": defiende su zona, sus crías y su grupo; avisa y después carga (Musgo).
+	--   "Jauria": caza en manada desde el sigilo, ataca en ráfaga, se repliega y rodea (Grieta).
+	--   "Enterrador": ante el peligro se entierra y espera a que pase (Hermitaño).
+	--   "Manso": tranquila; si la atacan devuelve un golpe y la manada escapa junta (Vigía).
+	style: string?,
+	territory: number?, -- radio de su territorio alrededor de la casa (Territorial)
 }
 
 local SpeciesStats: { [string]: Stats } = {
@@ -73,7 +80,7 @@ local SpeciesStats: { [string]: Stats } = {
 		secondary = "Cabezazo",
 		frontAttack = "Cabezazo",
 		-- En familia (madre, joven y cría), pastando en el pasto abierto.
-		ai = { social = "Familia", roam = 24, openGround = true, flee = 0.5 },
+		ai = { social = "Familia", roam = 24, openGround = true, flee = 0.5, style = "Territorial", territory = 30 },
 	},
 	-- Especie 2: cazadora liviana y atlética; su arma es la boca en estrella.
 	Grieta = {
@@ -103,7 +110,15 @@ local SpeciesStats: { [string]: Stats } = {
 		secondary = "Abalanzarse",
 		frontAttack = "Mordisco",
 		-- Carroñera/cazadora nómada en manada; caza al acecho agazapada en el pasto.
-		ai = { social = "Manada", roam = 40, nomad = true, ambush = true, hunter = true, flee = 0.4 },
+		ai = {
+			social = "Manada",
+			roam = 40,
+			nomad = true,
+			ambush = true,
+			hunter = true,
+			flee = 0.4,
+			style = "Jauria",
+		},
 	},
 	-- Especie 3: acorazada, lenta y resistente; se entierra y queda intocable.
 	Hermitano = {
@@ -128,7 +143,7 @@ local SpeciesStats: { [string]: Stats } = {
 		secondary = "Empujon",
 		frontAttack = "Pinzazo",
 		-- Sedentario en grupos grandes; descansa mucho y se entierra ante el peligro.
-		ai = { social = "Colonia", roam = 9, restBias = 0.35, flee = 0.8 },
+		ai = { social = "Colonia", roam = 9, restBias = 0.35, flee = 0.8, style = "Enterrador" },
 		burrow = true,
 		armor = 0.6, -- el caparazón aguanta rasguños y golpes
 		sizeRange = { 0.5, 1.8 }, -- adultos de ~7 a ~25 studs (2 a 7 m)
@@ -161,8 +176,9 @@ local SpeciesStats: { [string]: Stats } = {
 		-- Descansa echada como Musgo pero con las delanteras recogidas bajo el pecho y las traseras muy
 		-- flexionadas hasta apoyar el torso (Lucas 2026-12-02; reemplaza la pose sentada de caballo).
 		lieTuck = true,
-		-- Solitaria o con su cría; patea a lo que se le acerque por atrás.
-		ai = { social = "Solitaria", roam = 30, flee = 0.2 },
+		-- Tranquila, en manada (Lucas 2026-12-03: si la atacan devuelve una patada o un cabezazo y la manada
+		-- escapa junta, como ciervos).
+		ai = { social = "Manada", roam = 30, flee = 0.2, style = "Manso" },
 	},
 }
 

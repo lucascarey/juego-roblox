@@ -18,7 +18,7 @@ local CreatureCombat = require(script.Parent.CreatureCombat)
 
 local Pounce = {}
 
-local FLIGHT = 0.9 -- segundos en que el salto puede agarrar a alguien
+local FLIGHT = 1.25 -- segundos en que el salto puede agarrar a alguien (incluye un poco después de caer)
 
 type Latch = {
 	attacker: Model,
@@ -150,12 +150,38 @@ function Pounce.start(attacker: Model, attackerName: string, k: number)
 	end)
 end
 
+-- Distancia de un punto a la caja (orientada) de un modelo: 0 si está adentro.
+local boxCache: { [Model]: { cf: CFrame, size: Vector3, at: number } } = setmetatable({}, { __mode = "k" }) :: any
+local function distToBox(m: Model, p: Vector3): number
+	local now = os.clock()
+	local c = boxCache[m]
+	if not c or now - c.at > 0.1 then
+		local cf, size = m:GetBoundingBox()
+		c = { cf = cf, size = size, at = now }
+		boxCache[m] = c
+	end
+	local cc = c :: { cf: CFrame, size: Vector3, at: number }
+	local rel = cc.cf:PointToObjectSpace(p)
+	local half = cc.size / 2
+	local d = Vector3.new(
+		math.max(math.abs(rel.X) - half.X, 0),
+		math.max(math.abs(rel.Y) - half.Y, 0),
+		math.max(math.abs(rel.Z) - half.Z, 0)
+	)
+	return d.Magnitude
+end
+
 -- Candidatos: criaturas (IA y jugadores) que no son de su grupo.
+-- Antes medía desde el centro del lomo (Rear) de la víctima con un radio chico: contra cuerpos largos
+-- (Musgo, Vigía) o altos casi nunca enganchaba aunque Grieta cayera encima del cuello o del pecho
+-- (Lucas 2026-12-03). Ahora mide desde el hocico y el pecho de Grieta hasta la caja entera de la víctima.
 local function findTarget(attacker: Model): Model?
 	local root = attacker.PrimaryPart :: BasePart
-	local look = root.CFrame.LookVector * Vector3.new(1, 0, 1)
+	local len = lengthOf(attacker)
+	local look = root.CFrame.LookVector
+	local probes = { root.Position + look * len * 0.45, root.Position, root.Position + Vector3.new(0, -len * 0.25, 0) }
+	local reach = 1.2 + len * 0.2
 	local group = attacker:GetAttribute("Grupo")
-	local reach = lengthOf(attacker) * 0.6
 	local best, bestD = nil, math.huge
 	local function consider(m: Model)
 		if m == attacker or not m.Parent or m:GetAttribute("Postura") == "Enterrado" or m:GetAttribute("Muerta") then
@@ -168,18 +194,15 @@ local function findTarget(attacker: Model): Model?
 		if not body or m:FindFirstChild("Capa1") then
 			return -- huevos no
 		end
-		local off = body.Position - root.Position
-		local flat = off * Vector3.new(1, 0, 1)
-		local r = reach + math.max(body.Size.X, body.Size.Z) * 0.6
-		-- Adelante o encima (no lo que quedó atrás) y a la altura del cuerpo.
-		if
-			flat.Magnitude < r
-			and math.abs(off.Y) < body.Size.Y + 3
-			and (flat.Magnitude < 1 or flat.Unit:Dot(look.Unit) > -0.2)
-		then
-			if flat.Magnitude < bestD then
-				best, bestD = m, flat.Magnitude
-			end
+		if (body.Position - root.Position).Magnitude > 60 then
+			return -- lejos: ni medir
+		end
+		local d = math.huge
+		for _, p in probes do
+			d = math.min(d, distToBox(m, p))
+		end
+		if d < reach and d < bestD then
+			best, bestD = m, d
 		end
 	end
 	for _, m in CollectionService:GetTagged("Creature") do

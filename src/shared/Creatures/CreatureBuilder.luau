@@ -137,7 +137,12 @@ function CreatureBuilder.build(def: SpeciesDef, at: CFrame, opts: BuildOptions?)
 		part.BottomSurface = Enum.SurfaceType.Smooth
 		part.CanCollide = false
 		part.Massless = true
-		part.CastShadow = not p.neon
+		-- Rendimiento: las piezas chicas (dientes, pétalos, púas, dedos) no proyectan sombra (no se nota y
+		-- cada una es un dibujo más en el pase de sombras), y ninguna pieza entra en toques ni consultas
+		-- espaciales (el juego mide distancias, no usa Touched ni rayos contra las criaturas).
+		part.CastShadow = not p.neon and math.max(part.Size.X, part.Size.Y, part.Size.Z) > 0.9
+		part.CanTouch = false
+		part.CanQuery = false
 		if p.faces and def.atlas and def.atlasStuds then
 			applyAtlas(part, p.faces, def.atlas, def.atlasStuds, s)
 		elseif not p.neon and not p.flat then

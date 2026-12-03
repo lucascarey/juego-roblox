@@ -93,6 +93,11 @@ local groundParams = RaycastParams.new()
 groundParams.IgnoreWater = true -- el agua no es piso: las patas pisan el fondo
 groundParams.FilterType = Enum.RaycastFilterType.Exclude
 local ignored: { Instance } = {}
+-- Superficie del agua (para que la cabeza llegue justo al agua al beber).
+local waterParams = RaycastParams.new()
+waterParams.IgnoreWater = false
+waterParams.FilterType = Enum.RaycastFilterType.Include
+waterParams.FilterDescendantsInstances = { workspace.Terrain }
 
 local function newSpring(): Spring
 	return { x = 0, v = 0 }
@@ -1538,7 +1543,8 @@ function CreatureAnimator:_egg(dt: number)
 end
 
 function CreatureAnimator:update(dt: number)
-	dt = math.clamp(dt, 1 / 240, 1 / 20)
+	-- Hasta 0.2 s: lejos se anima cada varios cuadros con el tiempo acumulado (CreatureAnimation).
+	dt = math.clamp(dt, 1 / 240, 0.2)
 	self.t += dt
 	-- La Root llega del servidor a saltos (~15 por segundo): dos filtros en cascada la suavizan
 	-- (unos 0.25 s de retraso) y el cuerpo se dibuja en la posición suavizada.
@@ -1616,6 +1622,7 @@ function CreatureAnimator:update(dt: number)
 		+ 0.06 * L * jc
 		+ (if self.biped then 0.45 else 0.12) * L * dig -- bípeda: baja el pecho para llegar al suelo con el hocico
 		+ crouchDrop
+		+ (self.eatDip or 0) * eat * 0.3 * L -- comiendo/bebiendo: si el cuello no alcanza, baja el pecho
 	local stepRoll = math.sin(self.phase * TAU) * 0.035 * move * (1 - trot)
 	local shift = math.sin(t * 0.37) * 0.025 * still
 	local gp = math.sin(self.phase * TAU) -- ciclo del galope
@@ -1723,12 +1730,14 @@ function CreatureAnimator:update(dt: number)
 		-- Cuello largo: baja el cuello casi recto girando desde la base (repartido en todos los tramos se
 		-- enroscaba hacia adelante y la cabeza quedaba a 4 studs del pasto).
 		-- El mazazo también gira desde la base: el cuello va recto como un mango y la cabeza es la maza.
-		local eatNeck = if long then eat * (-3.05 + chew) + act.neckPitch else 0
+		-- eatDip: lo que falta bajar para que la cabeza toque el pasto o el agua (se mide abajo, cada cuadro).
+		local dip = (self.eatDip or 0) * eat
+		local eatNeck = if long then eat * (-3.05 + chew) + act.neckPitch - 0.6 * dip else 0
 		if long then
 			pitch -= act.neckPitch
 		end
 		if not long then
-			pitch += eat * (-1.25 + chew)
+			pitch += eat * (-1.25 + chew) - dip
 		end
 		local weights = if long
 			then table.create(n - 1, 0.8 / (n - 1))
@@ -1811,9 +1820,28 @@ function CreatureAnimator:update(dt: number)
 				elseif pen < -0.2 then
 					lift -= 0.4 * dt -- vuelve a bajar despacio cuando el cuerpo ya se acomodó
 				end
+				-- Comer y beber: la cabeza tiene que llegar al suelo (o al agua). Con un ángulo fijo Musgo
+				-- quedaba con el hocico en el aire (Lucas 2026-12-03); ahora se mide cuánto falta y el
+				-- cuello (y el pecho, si no alcanza) bajan hasta tocar.
+				if eat > 0.3 then
+					local targetY = hit.Position.Y + 0.15 -- apenas arriba: el que levanta la cabeza (pen) no pelea
+					if self.drinking then
+						local w =
+							workspace:Raycast(head.Position + Vector3.new(0, 3, 0), Vector3.new(0, -20, 0), waterParams)
+						if w and w.Material == Enum.Material.Water then
+							targetY = w.Position.Y - 0.15
+						end
+					end
+					local gap = lowest - targetY
+					self.eatDip =
+						math.clamp((self.eatDip or 0) + math.clamp(gap / reach, -0.3, 0.3) * 4 * dt * eat, 0, 1.1)
+				else
+					self.eatDip = math.max(0, (self.eatDip or 0) - 2 * dt)
+				end
 			end
 		else
 			lift -= dt
+			self.eatDip = math.max(0, (self.eatDip or 0) - 2 * dt)
 		end
 		self.headLift = math.clamp(lift, 0, 1.2)
 	end

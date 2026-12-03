@@ -338,8 +338,8 @@ function CreatureFX.play(name: string, ev: Event)
 	elseif name == "ColaGolpe" then
 		sound("golpe", ground, 0.35 * s, pitch * 0.8) -- sin tierra (pedido de Lucas)
 	elseif name == "CabezaGolpe" then
+		-- Mordisco, pinzazo, cabezazo y coz: solo el sonido (Lucas 2026-12-03: sin efecto de tierra).
 		sound("golpe", ev.pos, 0.55 * s, pitch)
-		dust(ev.pos, dustColor, s * 0.6, 3)
 	elseif name == "Frenada" then
 		sound("excavar", ground, 0.4 * s, pitch * 1.2) -- frenada después de correr: solo el sonido
 	elseif name == "Resoplido" then
