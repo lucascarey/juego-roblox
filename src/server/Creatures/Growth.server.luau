@@ -80,8 +80,8 @@ RunService.Heartbeat:Connect(function(frameDt)
 		food -= dt * spend / (Growth.HUNGER_MINUTES * 60)
 		water -= dt * spend / (Growth.THIRST_MINUTES * 60)
 		local action = model:GetAttribute("Accion")
-		if action == "Comer" and stats.diet == "Carne" then
-			-- Carnívoras comen de un cadáver: le sacan carne (cuando se termina, deja de comer).
+		if action == "Comer" and SpeciesStats.eatsMeat(stats) then
+			-- Carnívoras y omnívoras comen de un cadáver: le sacan carne (cuando se termina, deja de comer).
 			local corpse = CreatureCombat.nearestCorpse(root.Position, 6 + root.Size.Z * 2)
 			if corpse then
 				food += CreatureCombat.eatCorpse(corpse, dt * 0.05) * 2

@@ -6,9 +6,9 @@
 --   - Grupos (atributo Grupo): familia o manada con un líder (Rol Madre/Lider). Las crías siguen de cerca a
 --     la madre; si el líder descansa o duerme, el grupo lo imita (cada uno a su ritmo, no sincronizados).
 --   - Temperamento por especie (SpeciesStats.ai.style, Lucas 2026-12-03):
---       Musgo "Territorial": defiende su zona, sus crías y su familia. A un intruso primero lo enfrenta
---         (lo mira y se le arrima resoplando); si se queda o la atacan, carga: cabezazo de frente y después
---         gira para dar el coletazo. No persigue más allá de su territorio.
+--       Musgo "Territorial": pacífico (Lucas: los herbívoros no atacan si no los atacan). Si lo atacan a él,
+--         a sus crías o a su familia, carga: cabezazo de frente y después gira para dar el coletazo. No
+--         persigue más allá de su territorio.
 --       Grieta "Jauria": caza en manada como velocirraptores. Se acerca agazapada (sigilo), ataca todas
 --         juntas en ráfaga (pirañas), se repliegan, rodean a la presa en círculo midiéndola (de a una tantea
 --         con un amague) y vuelven a atacar juntas. Si la atacan, la manada entera se le tira encima.
@@ -772,9 +772,7 @@ local function huntStep(b: Brain, h: Hunt)
 		b.target = if gap > b.bodyLen * 0.6 then q else nil
 		b.speed = sprint
 		b.face = toPrey
-		if tryAttack(b, h.prey, false) then
-			b.hunger = math.min(1, b.hunger + 0.08) -- cada mordisco la alimenta un poco
-		end
+		tryAttack(b, h.prey, false) -- morder no alimenta: come del cadáver (Lucas 2026-12-03)
 	elseif h.phase == "Repliegue" then
 		-- Se abren hacia afuera, cada una a su lugar del círculo.
 		b.model:SetAttribute("Agazapado", nil)
@@ -908,23 +906,7 @@ local function think(b: Brain)
 	elseif b.style == "Territorial" and adult then
 		-- Musgo: defiende a sus crías, su familia y su zona.
 		local enemy: Model? = if attacked then threat else nil
-		local hasYoung = false
-		if g then
-			for _, m in g.members do
-				if m ~= b and isYoung(m) then
-					hasYoung = true
-				end
-			end
-		end
 		local terr = (ai.territory or 30) * (0.6 + 0.4 * b.scale)
-		local intruder: Model? = nil
-		if not enemy and threat and threat:GetAttribute("Species") and not attacked then
-			-- Solo otras criaturas (jugadores convertidos o NPC de otra especie); a los humanos no.
-			local tp = posOf(threat) :: Vector3
-			if flat(tp - b.home).Magnitude < terr and (hasYoung or td < terr * 0.5) then
-				intruder = threat
-			end
-		end
 		if enemy and flat((posOf(enemy) :: Vector3) - b.home).Magnitude > terr * 1.8 then
 			enemy = nil -- se fue lejos de su zona: no lo persigue más
 		end
@@ -932,26 +914,6 @@ local function think(b: Brain)
 			startBehavior(b, "Defender")
 			b.enemy = enemy
 			brawl(b, enemy)
-			return
-		elseif intruder then
-			-- Primero avisa: lo encara y se le arrima despacio. Si no se va en unos segundos, carga.
-			if b.behavior ~= "Amenazar" and b.behavior ~= "Defender" then
-				b.warnSince = now
-			end
-			local tp = posOf(intruder) :: Vector3
-			local close = flat(tp - pos).Magnitude < b.bodyLen * 2 + 8
-			if b.behavior == "Defender" or (close and now - b.warnSince > 2.5) or now - b.warnSince > 7 then
-				startBehavior(b, "Defender")
-				b.enemy = intruder
-				brawl(b, intruder)
-			else
-				startBehavior(b, "Amenazar")
-				b.enemy = intruder
-				local gap, q = gapTo(b, intruder)
-				b.face = flat(tp - pos)
-				b.target = if gap > b.bodyLen * 2.5 then q else nil
-				b.speed = walk
-			end
 			return
 		end
 	elseif b.style == "Manso" and adult then
@@ -1028,8 +990,10 @@ local function think(b: Brain)
 	score.Descansar = if b.energy < 0.35 then (1 - b.energy) * 0.85 else 0
 	score.Dormir = if b.energy < 0.15 then 1 else 0
 	score.Beber = if b.thirst < 0.5 then (1 - b.thirst) * 0.95 else 0
-	if b.stats.diet == "Carne" then
-		score.Comer = 0 -- las carnívoras no pastan
+	local meat = SpeciesStats.eatsMeat(b.stats)
+	if meat then
+		score.Comer = 0 -- carnívoras y omnívoras no pastan ni sacan comida de la tierra
+		score.Excavar = if b.hunger < 0.85 and b.style == "Enterrador" then 0.08 else 0
 	end
 	-- Sedentaria: le gusta quedarse quieta aunque no esté cansada.
 	if ai.restBias and b.energy < 0.95 then
@@ -1041,7 +1005,7 @@ local function think(b: Brain)
 	end
 	-- Carnívoras: comen carroña; después de una comida grande reposan.
 	local corpse: Model? = nil
-	if b.stats.diet == "Carne" and b.hunger < 0.75 then
+	if meat and b.hunger < 0.75 then
 		corpse = if b.behavior == "Carrona"
 				and b.corpse
 				and b.corpse.Parent
@@ -1051,7 +1015,7 @@ local function think(b: Brain)
 			score.Carrona = 0.35 + (1 - b.hunger) -- carne gratis: más tentadora que cazar
 		end
 	end
-	if b.stats.diet == "Carne" and now - b.fullAt < 60 then
+	if meat and now - b.fullAt < 60 then
 		score.Descansar += 0.5
 	end
 	-- Grupo: una adulta vigila mientras las demás comen o descansan.
@@ -1170,7 +1134,9 @@ local function think(b: Brain)
 		local lcf = leader.root.CFrame
 		local i = if g then table.find(g.members, b) or 1 else 1
 		local side = if i % 2 == 0 then 1 else -1
-		b.target = lcf.Position + lcf.RightVector * side * 3 * leader.scale + lcf.LookVector * -4 * leader.scale
+		b.target = lcf.Position
+			+ lcf.RightVector * side * (leader.bodyLen * 0.5 + 3.5 * leader.scale)
+			- lcf.LookVector * (leader.bodyLen * 0.6 + math.floor((i - 1) / 2) * (b.bodyLen + 3) + 3)
 		local d = flat(b.target - pos).Magnitude
 		b.speed = if d > 20 then sprint elseif d > 8 then trot else walk
 	elseif best == "Comer" then
@@ -1289,7 +1255,7 @@ local function updateNeeds(b: Brain, dt: number)
 		end
 	elseif b.behavior == "Comer" then
 		b.hunger = math.min(1, b.hunger + dt / 8)
-	elseif b.behavior == "Excavar" then
+	elseif b.behavior == "Excavar" and not SpeciesStats.eatsMeat(b.stats) then
 		b.hunger = math.min(1, b.hunger + dt / 20)
 	end
 	b.thirst = math.max(0, b.thirst - dt / (if running then 110 else 200))
@@ -1416,7 +1382,9 @@ local function life(b: Brain, dt: number)
 		return
 	end
 	local delta = 0
-	if b.hunger <= 0 then
+	-- Las omnívoras que no cazan (Hermitaño) dependen de la carroña que haya: por ahora no mueren de hambre
+	-- (provisorio hasta modelar la comida).
+	if b.hunger <= 0 and not (b.stats.diet == "Omnivoro" and not b.ai.hunter) then
 		delta -= maxHp / 150 -- muerta de hambre: ~2.5 min hasta morir
 	end
 	if b.thirst <= 0 then
@@ -1486,6 +1454,16 @@ local radiusOf: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
 
 -- Separación por posición: si otra criatura, un huevo o la criatura de un jugador se metió en su lugar,
 -- se corre de a poco hacia afuera. Sin física (las criaturas son ancladas): barato y sin temblores.
+-- Espacio personal entre NPC (Lucas: "como un metro", ~3 studs). Menor entre crías; ninguno con el
+-- enemigo con el que pelea (si no, nunca llegaría a morder).
+local PERSONAL_GAP = 3
+local function gapBetween(b: Brain, ob: Brain): number
+	if b.enemy == ob.model or ob.enemy == b.model then
+		return 0
+	end
+	return PERSONAL_GAP * math.min(b.scale, ob.scale)
+end
+
 local function separate(b: Brain, pos: Vector3, dt: number): Vector3
 	local push = Vector3.zero
 	local r = b.bodyLen * 0.45
@@ -1509,7 +1487,7 @@ local function separate(b: Brain, pos: Vector3, dt: number): Vector3
 			ro = math.max(size.X, size.Z) * (if other:GetAttribute("Jugador") then 0.3 else 0.5)
 			radiusOf[other] = ro
 		end
-		local minD = r + (ro :: number)
+		local minD = r + (ro :: number) + (if ob then gapBetween(b, ob) else 0)
 		if d > 0.01 and d < minD then
 			push += off.Unit * (minD - d)
 		end
@@ -1536,7 +1514,7 @@ local function move(b: Brain, dt: number): CFrame?
 			for other, ob in brains do
 				if other ~= b.model then
 					local off = flat(pos - ob.root.Position)
-					local minD = (b.bodyLen + ob.bodyLen) * 0.45
+					local minD = (b.bodyLen + ob.bodyLen) * 0.45 + gapBetween(b, ob) * 1.3
 					local d = off.Magnitude
 					if d > 0.01 and d < minD then
 						steer += off.Unit * (minD - d) / minD * 1.5

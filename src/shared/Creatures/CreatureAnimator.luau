@@ -50,6 +50,7 @@ type Chain = {
 	fix: { number }?, -- cola acostada: corrección por bloque hasta tocar el suelo
 	phase: number?, -- púas: desfase del tambaleo propio de cada una
 	rest0: { number }, -- caída de reposo de cada articulación (del modelo), para enderezar la cola al correr
+	restYaw0: { number }, -- giro de costado de reposo (la punta enroscada de Grieta), ídem
 }
 type Leg = {
 	upper: Motor6D,
@@ -144,11 +145,12 @@ local function newChain(motors: { Motor6D }, kind: string, freqs: { number }, da
 		r[i] = dist + len * 0.5
 		dist += len
 	end
-	local a, b, freq, rest0 = {}, {}, {}, {}
+	local a, b, freq, rest0, restYaw0 = {}, {}, {}, {}, {}
 	for i, m in motors do
 		a[i], b[i] = newSpring(), newSpring()
 		freq[i] = freqs[math.min(i, #freqs)]
-		rest0[i] = (m.C0:ToEulerAnglesXYZ())
+		local rx, ry = m.C0:ToEulerAnglesXYZ()
+		rest0[i], restYaw0[i] = rx, ry
 	end
 	return {
 		motors = motors,
@@ -161,6 +163,7 @@ local function newChain(motors: { Motor6D }, kind: string, freqs: { number }, da
 		damp = damp,
 		prev = base.CFrame,
 		rest0 = rest0,
+		restYaw0 = restYaw0,
 	}
 end
 
@@ -1101,6 +1104,10 @@ function CreatureAnimator:_chains(dt: number)
 		local move = self.move.x
 		local damp = lerp(c.damp, if c.kind == "back" then 0.55 else 0.75, move)
 		local rest = self.pose.rest.x
+		-- Corriendo (cola de "back"): cuánto se pone dura. Se calcula una vez por cadena.
+		local runK = if c.kind == "back"
+			then math.max(self.gallop or 0, 0.6 * (self.trot or 0)) * (1 - rest) * (1 - self.whip)
+			else 0
 		local prevA, prevB = 0, 0
 		for i, motor in c.motors do
 			local a, b, r = c.a[i], c.b[i], c.r[i]
@@ -1123,7 +1130,10 @@ function CreatureAnimator:_chains(dt: number)
 				-- Durante el coletazo casi sin inercia: así barre siempre la misma zona, quieta o moviéndose.
 				local k = 1 - 0.8 * self.whip
 				a.x += (d.Y / r - rx) * k
-				b.x += (-d.X / r - ry) * k
+				-- Corriendo y girando, la inercia de costado se sumaba tramo a tramo y la cola quedaba estirada
+				-- hacia un lado y doblada (Lucas 2026-12-03, Grieta). Corriendo es una viga dura: casi sin
+				-- inercia de costado; el arco del giro lo pone la onda de abajo, repartido parejo.
+				b.x += (-d.X / r - ry) * k * (1 - 0.85 * runK)
 			end
 			-- Cada pieza tiende a alinearse con la anterior; la cola además ondula suave.
 			local pose = self.pose
@@ -1220,10 +1230,16 @@ function CreatureAnimator:_chains(dt: number)
 				-- Corriendo la cola se estira recta hacia atrás y se pone más dura (inercia), pero sigue
 				-- llegando con retraso: el peso se sigue notando.
 				-- Durante el coletazo no: la rigidez de correr le comía el giro y se veía chico en movimiento.
-				local run = math.max(self.gallop or 0, 0.6 * (self.trot or 0)) * (1 - rest) * (1 - self.whip)
+				local run = runK
 				sag -= (c.rest0[i] + 0.015 * i) * run
 				wave *= 1 - 0.6 * run
+				-- La punta enroscada de costado (Grieta: 16° en los dos últimos tramos) también se endereza;
+				-- si no, corriendo quedaba la cola recta pero con la punta doblada hacia un lado.
+				wave -= c.restYaw0[i] * 0.9 * run
+				-- Girando corriendo sigue la curva del camino: un arco chico y parejo hacia adentro del giro.
+				wave -= math.clamp(self.yawRate.x, -2.5, 2.5) * 0.045 * run
 				freq *= 1 + 0.6 * run
+				limit = lerp(limit, 0.22, run) -- cada tramo se dobla poco respecto del anterior
 				-- Coletazo: se mueve la base y el resto sigue con retraso (efecto látigo), con la cola
 				-- derecha y horizontal (paralela al suelo): ahí es donde pega.
 				freq *= 1 + 2.2 * self.whip

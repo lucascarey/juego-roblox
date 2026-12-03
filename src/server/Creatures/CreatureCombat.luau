@@ -6,7 +6,6 @@
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Growth = require(ReplicatedStorage.Shared.Creatures.Growth)
 local SpeciesStats = require(ReplicatedStorage.Shared.Creatures.SpeciesStats)
 
 local CreatureCombat = {}
@@ -138,9 +137,6 @@ function CreatureCombat.resolve(attacker: Model, kind: string, attackerName: str
 	end
 	local hits = {}
 	local group = attacker:GetAttribute("Grupo")
-	-- Agarrada encima de una presa (salto de Grieta): el mordisco va directo a ella.
-	local presa = attacker:FindFirstChild("Presa") :: ObjectValue?
-	local prey = presa and presa.Value
 	for _, t in targets(attacker) do
 		if group and t:GetAttribute("Grupo") == group then
 			continue -- no pegarle a la propia familia/manada
@@ -148,10 +144,7 @@ function CreatureCombat.resolve(attacker: Model, kind: string, attackerName: str
 		if t:GetAttribute("Muerta") then
 			continue -- cadáveres: se comen, no se pelean
 		end
-		if prey and kind == "Mordisco" and t ~= prey then
-			continue
-		end
-		local hit = if prey and kind == "Mordisco" then true else CreatureCombat.reaches(cf, bodyLen, tailLen, kind, t)
+		local hit = CreatureCombat.reaches(cf, bodyLen, tailLen, kind, t)
 		-- Enterrado (Hermitaño): intocable.
 		if hit and t:GetAttribute("Postura") == "Enterrado" then
 			hit = false
@@ -172,10 +165,6 @@ function CreatureCombat.resolve(attacker: Model, kind: string, attackerName: str
 			t:SetAttribute("AtacadoEn", os.clock())
 			t:SetAttribute("Golpe", os.clock()) -- el cliente salpica sangre
 		end
-	end
-	-- Carnívoras del jugador: cada mordisco que pega la alimenta (Growth.server).
-	if #hits > 0 and stats and stats.diet == "Carne" and attacker:GetAttribute("Jugador") then
-		CreatureCombat.feed(attacker, Growth.BITE_FOOD * #hits)
 	end
 	return hits
 end

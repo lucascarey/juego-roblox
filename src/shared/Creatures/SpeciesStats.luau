@@ -31,12 +31,14 @@ export type Stats = {
 	youngSpeed: number?, -- velocidad de la cría respecto de la adulta (default 0.55)
 	restPose: string?, -- "Sentada": descansa y duerme sentada sobre las ancas (Vigía) en vez de acostarse
 	canJump: boolean?, -- false = no salta (pesado: Hermitaño)
-	pounce: boolean?, -- clic izquierdo mantenido: salto cargado con agarre; sin control en el aire (Grieta)
+	pounce: boolean?, -- clic izquierdo mantenido: salto cargado que muerde al caer; sin control en el aire (Grieta)
 	runStride: number?, -- multiplica la zancada al trotar/correr (Grieta: zancada de raptor un poco más larga)
 	lieTuck: boolean?, -- acostada con las delanteras recogidas bajo el pecho (Vigía) en vez de estiradas
 	runBonus: { [string]: number }?, -- daño extra de un ataque si viene corriendo (0.8 = +80% a toda velocidad)
 	ai: Behavior?, -- cómo vive como NPC (CreatureAI)
-	diet: string?, -- "Plantas" (default: come pasto con E) o "Carne" (se alimenta mordiendo)
+	-- "Plantas" (default), "Carne" o "Omnivoro". Lucas 2026-12-03: carnívoras y omnívoras se alimentan SOLO
+	-- de cadáveres; herbívoras SOLO de vegetación comestible (la comida en detalle se modela más adelante).
+	diet: string?,
 }
 
 -- Conducta de la especie como NPC (pedido de Lucas 2026-12-02).
@@ -144,6 +146,7 @@ local SpeciesStats: { [string]: Stats } = {
 		frontAttack = "Pinzazo",
 		-- Sedentario en grupos grandes; descansa mucho y se entierra ante el peligro.
 		ai = { social = "Colonia", roam = 9, restBias = 0.35, flee = 0.8, style = "Enterrador" },
+		diet = "Omnivoro", -- come de cadáveres (como carroñero), no pasta
 		burrow = true,
 		armor = 0.6, -- el caparazón aguanta rasguños y golpes
 		sizeRange = { 0.5, 1.8 }, -- adultos de ~7 a ~25 studs (2 a 7 m)
@@ -220,7 +223,13 @@ local function attackDamage(st: Stats, kind: string): number
 	return st.damageHead
 end
 
+-- Come carne (carnívora u omnívora): solo se alimenta de cadáveres.
+local function eatsMeat(st: Stats?): boolean
+	return st ~= nil and (st.diet == "Carne" or st.diet == "Omnivoro")
+end
+
 return {
+	eatsMeat = eatsMeat,
 	attackDamage = attackDamage,
 	randomSize = randomSize,
 	get = function(species: string): Stats?
