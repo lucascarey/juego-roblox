@@ -12,6 +12,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local SpeciesStats = require(ReplicatedStorage.Shared.Creatures.SpeciesStats)
+local Swim = require(ReplicatedStorage.Shared.Creatures.Swim)
 local input = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("CriaturaInput") :: RemoteEvent
 
 local player = Players.LocalPlayer
@@ -499,7 +500,8 @@ UserInputService.InputBegan:Connect(function(io, processed)
 		-- Por estado del Humanoid: FloorMaterial sigue viendo el piso en saltos bajos (patas largas).
 		local st = s.hum:GetState()
 		local onGround = st ~= Enum.HumanoidStateType.Jumping and st ~= Enum.HumanoidStateType.Freefall
-		if onGround and not s.jumpAt and s.stamina >= s.stats.jumpCost then
+		-- Nadando no salta.
+		if onGround and not s.jumpAt and s.stamina >= s.stats.jumpCost and not Swim.isSwimming(s.model) then
 			s.stamina -= s.stats.jumpCost
 			s.jumpAt = os.clock() + 0.3
 			s.model:SetAttribute("SaltoEn", os.clock()) -- la animación local arranca ya
@@ -544,7 +546,7 @@ local function pounce(s: State, k: number)
 	local st = s.hum:GetState()
 	local onGround = st ~= Enum.HumanoidStateType.Jumping and st ~= Enum.HumanoidStateType.Freefall
 	local cost = s.stats.jumpCost * (0.5 + 0.5 * k)
-	if not onGround or s.stamina < cost or s.model:GetAttribute("Postura") then
+	if not onGround or s.stamina < cost or s.model:GetAttribute("Postura") or Swim.isSwimming(s.model) then
 		input:FireServer("Carga", false)
 		return
 	end
@@ -641,12 +643,35 @@ RunService.RenderStepped:Connect(function(dt)
 				s.model:GetAttribute("Size") :: number?,
 				s.model:GetAttribute("Species") :: string?
 			)
-	-- Adentro del agua camina más lento cuanto más hondo (con el agua a la panza, a menos de la mitad).
+	-- Agua: en lo hondo nada (Swim): el cuerpo sube a la superficie subiendo la HipHeight (el Humanoid sigue
+	-- "parado" sobre el fondo, así no hay estados raros) y va a la velocidad de nado de la especie. En lo bajo
+	-- camina por el fondo, más lento cuanto más hondo.
 	local wroot = s.model.PrimaryPart
-	if wroot and hum.WalkSpeed > 0 then
-		local depth = waterDepth(wroot)
-		if depth > 0.2 then
-			hum.WalkSpeed *= math.clamp(1 - 0.6 * depth / math.max(hum.HipHeight, 1), 0.4, 1)
+	if wroot then
+		local prof = Swim.profile(s.model)
+		local swimming, surface, floor = Swim.update(s.model, wroot.Position, prof)
+		local base = hum:GetAttribute("HipBase") :: number? or hum.HipHeight
+		local wantHip = base
+		if swimming and prof and surface and floor then
+			wantHip = math.max(base, surface + prof.float - wroot.Size.Y / 2 - floor)
+		end
+		if math.abs(wantHip - hum.HipHeight) > 0.01 then
+			hum.HipHeight += (wantHip - hum.HipHeight) * (1 - math.exp(-dt * 4))
+		end
+		local sw = stats.swim
+		if swimming and sw then
+			hum.WalkSpeed = if locked
+				then 0
+				else (if sprinting then sw.sprint else sw.speed) * SpeciesStats.speedScale(
+					s.model:GetAttribute("Age") :: number? or 1,
+					s.model:GetAttribute("Size") :: number?,
+					s.model:GetAttribute("Species") :: string?
+				)
+		elseif hum.WalkSpeed > 0 then
+			local depth = waterDepth(wroot)
+			if depth > 0.2 then
+				hum.WalkSpeed *= math.clamp(1 - 0.6 * depth / math.max(base, 1), 0.4, 1)
+			end
 		end
 	end
 	-- Despegue del salto: arriba y hacia adelante (empuje de las traseras).

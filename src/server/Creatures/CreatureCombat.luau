@@ -20,11 +20,12 @@ CreatureCombat.TIMING = {
 	Mazazo = { hit = 0.58, total = 1.4 },
 	Pisoton = { hit = 0.7, total = 1.4 },
 	Coz = { hit = 0.38, total = 0.9 },
+	Picazo = { hit = 0.42, total = 1.1 },
 }
 
 -- Ataques de frente que van hacia donde mira la cabeza (la cámara del jugador), no hacia donde
 -- apunta el cuerpo (pedido de Lucas, 2026-12-02).
-local AIMED = { Mordisco = true, Mazazo = true, Cabezazo = true }
+local AIMED = { Mordisco = true, Mazazo = true, Cabezazo = true, Picazo = true }
 
 local function sizeOf(model: Model): (number, number)
 	local rear = model:FindFirstChild("Rear") :: BasePart?
@@ -87,6 +88,9 @@ function CreatureCombat.reaches(cf: CFrame, bodyLen: number, tailLen: number, ki
 	elseif kind == "Coz" then
 		-- Patada de caballo: atrás, cerca (las patas traseras), un poco más ancho que el cuerpo.
 		return rel.Z > 0 and dist < bodyLen * 1.25 + 0.5 and math.abs(rel.X) < bodyLen * 0.7
+	elseif kind == "Picazo" then
+		-- Estira el cuello: muerde más lejos que un mordisco, en un cono más angosto.
+		return rel.Z < bodyLen * 0.1 and dist < bodyLen * 1.4 + 0.8 and math.abs(rel.X) < bodyLen * 0.55 + 0.4
 	elseif kind == "Mazazo" then
 		-- Cuello largo: la cabeza cae lejos adelante.
 		return rel.Z < bodyLen * 0.1 and dist < bodyLen * 1.65 + 0.5 and math.abs(rel.X) < bodyLen * 0.75

@@ -1,0 +1,717 @@
+{
+ "name": "HuevoPicon",
+ "atlasStuds": [
+  32.0,
+  8.0
+ ],
+ "babySize": 0.4,
+ "palette": {
+  "body": [
+   44,
+   92,
+   166
+  ],
+  "belly": [
+   148,
+   186,
+   214
+  ],
+  "leg": [
+   68,
+   84,
+   124
+  ],
+  "mask": [
+   36,
+   44,
+   90
+  ],
+  "snout": [
+   66,
+   86,
+   138
+  ],
+  "crest": [
+   238,
+   178,
+   32
+  ],
+  "plate": [
+   226,
+   128,
+   28
+  ],
+  "plateRed": [
+   178,
+   76,
+   38
+  ],
+  "moss": [
+   226,
+   128,
+   28
+  ],
+  "flower": [
+   168,
+   46,
+   144
+  ],
+  "dark": [
+   32,
+   34,
+   50
+  ]
+ },
+ "parts": [
+  {
+   "name": "Capa1",
+   "parent": "Root",
+   "size": [
+    2.25,
+    0.675,
+    1.575
+   ],
+   "joint": [
+    0.0,
+    0.3375,
+    0.0
+   ],
+   "pivot": null,
+   "rot": null,
+   "tilt": null,
+   "ramp": "body",
+   "neon": false,
+   "flat": false,
+   "pattern": "mottled",
+   "babyScale": 1.0,
+   "skin": {
+    "belly": 1,
+    "moss": 0.1,
+    "mossTop": false
+   },
+   "faces": {
+    "Top": [
+     29.0,
+     0.0,
+     2.25,
+     1.5
+    ],
+    "Bottom": [
+     0.0,
+     3.25,
+     2.25,
+     1.5
+    ],
+    "Front": [
+     27.75,
+     5.0,
+     2.25,
+     0.75
+    ],
+    "Back": [
+     0.0,
+     6.5,
+     2.25,
+     0.75
+    ],
+    "Left": [
+     2.5,
+     6.5,
+     1.5,
+     0.75
+    ],
+    "Right": [
+     4.25,
+     6.5,
+     1.5,
+     0.75
+    ]
+   }
+  },
+  {
+   "name": "Cruz1",
+   "parent": "Capa1",
+   "size": [
+    1.575,
+    0.675,
+    2.25
+   ],
+   "joint": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "pivot": null,
+   "rot": null,
+   "tilt": null,
+   "ramp": "body",
+   "neon": false,
+   "flat": false,
+   "pattern": "mottled",
+   "babyScale": 1.0,
+   "skin": {
+    "belly": 1,
+    "moss": 0.1,
+    "mossTop": false
+   },
+   "faces": {
+    "Top": [
+     9.5,
+     0.0,
+     1.5,
+     2.25
+    ],
+    "Bottom": [
+     11.25,
+     0.0,
+     1.5,
+     2.25
+    ],
+    "Front": [
+     6.0,
+     6.5,
+     1.5,
+     0.75
+    ],
+    "Back": [
+     7.75,
+     6.5,
+     1.5,
+     0.75
+    ],
+    "Left": [
+     9.5,
+     6.5,
+     2.25,
+     0.75
+    ],
+    "Right": [
+     12.0,
+     6.5,
+     2.25,
+     0.75
+    ]
+   }
+  },
+  {
+   "name": "Capa2",
+   "parent": "Capa1",
+   "size": [
+    2.9250000000000003,
+    1.35,
+    2.25
+   ],
+   "joint": [
+    0.0,
+    1.0125,
+    0.0
+   ],
+   "pivot": null,
+   "rot": null,
+   "tilt": null,
+   "ramp": "body",
+   "neon": false,
+   "flat": false,
+   "pattern": "mottled",
+   "babyScale": 1.0,
+   "skin": {
+    "belly": 0.5,
+    "moss": 0.25,
+    "mossTop": false
+   },
+   "faces": {
+    "Top": [
+     13.0,
+     0.0,
+     3.0,
+     2.25
+    ],
+    "Bottom": [
+     16.25,
+     0.0,
+     3.0,
+     2.25
+    ],
+    "Front": [
+     10.0,
+     3.25,
+     3.0,
+     1.25
+    ],
+    "Back": [
+     13.25,
+     3.25,
+     3.0,
+     1.25
+    ],
+    "Left": [
+     16.5,
+     3.25,
+     2.25,
+     1.25
+    ],
+    "Right": [
+     19.0,
+     3.25,
+     2.25,
+     1.25
+    ]
+   }
+  },
+  {
+   "name": "Cruz2",
+   "parent": "Capa2",
+   "size": [
+    2.25,
+    1.35,
+    2.9250000000000003
+   ],
+   "joint": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "pivot": null,
+   "rot": null,
+   "tilt": null,
+   "ramp": "body",
+   "neon": false,
+   "flat": false,
+   "pattern": "mottled",
+   "babyScale": 1.0,
+   "skin": {
+    "belly": 0.5,
+    "moss": 0.25,
+    "mossTop": false
+   },
+   "faces": {
+    "Top": [
+     0.0,
+     0.0,
+     2.25,
+     3.0
+    ],
+    "Bottom": [
+     2.5,
+     0.0,
+     2.25,
+     3.0
+    ],
+    "Front": [
+     21.5,
+     3.25,
+     2.25,
+     1.25
+    ],
+    "Back": [
+     24.0,
+     3.25,
+     2.25,
+     1.25
+    ],
+    "Left": [
+     26.5,
+     3.25,
+     3.0,
+     1.25
+    ],
+    "Right": [
+     0.0,
+     5.0,
+     3.0,
+     1.25
+    ]
+   }
+  },
+  {
+   "name": "Capa3",
+   "parent": "Capa2",
+   "size": [
+    2.7,
+    1.125,
+    2.025
+   ],
+   "joint": [
+    0.0,
+    1.2375,
+    0.0
+   ],
+   "pivot": null,
+   "rot": null,
+   "tilt": null,
+   "ramp": "body",
+   "neon": false,
+   "flat": false,
+   "pattern": "mottled",
+   "babyScale": 1.0,
+   "skin": {
+    "belly": 0,
+    "moss": 0.35,
+    "mossTop": false
+   },
+   "faces": {
+    "Top": [
+     23.0,
+     0.0,
+     2.75,
+     2.0
+    ],
+    "Bottom": [
+     26.0,
+     0.0,
+     2.75,
+     2.0
+    ],
+    "Front": [
+     3.25,
+     5.0,
+     2.75,
+     1.0
+    ],
+    "Back": [
+     6.25,
+     5.0,
+     2.75,
+     1.0
+    ],
+    "Left": [
+     9.25,
+     5.0,
+     2.0,
+     1.0
+    ],
+    "Right": [
+     11.5,
+     5.0,
+     2.0,
+     1.0
+    ]
+   }
+  },
+  {
+   "name": "Cruz3",
+   "parent": "Capa3",
+   "size": [
+    2.025,
+    1.125,
+    2.7
+   ],
+   "joint": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "pivot": null,
+   "rot": null,
+   "tilt": null,
+   "ramp": "body",
+   "neon": false,
+   "flat": false,
+   "pattern": "mottled",
+   "babyScale": 1.0,
+   "skin": {
+    "belly": 0,
+    "moss": 0.35,
+    "mossTop": false
+   },
+   "faces": {
+    "Top": [
+     5.0,
+     0.0,
+     2.0,
+     2.75
+    ],
+    "Bottom": [
+     7.25,
+     0.0,
+     2.0,
+     2.75
+    ],
+    "Front": [
+     13.75,
+     5.0,
+     2.0,
+     1.0
+    ],
+    "Back": [
+     16.0,
+     5.0,
+     2.0,
+     1.0
+    ],
+    "Left": [
+     18.25,
+     5.0,
+     2.75,
+     1.0
+    ],
+    "Right": [
+     21.25,
+     5.0,
+     2.75,
+     1.0
+    ]
+   }
+  },
+  {
+   "name": "Capa4",
+   "parent": "Capa3",
+   "size": [
+    2.25,
+    0.675,
+    1.575
+   ],
+   "joint": [
+    0.0,
+    0.9,
+    0.0
+   ],
+   "pivot": null,
+   "rot": null,
+   "tilt": null,
+   "ramp": "body",
+   "neon": false,
+   "flat": false,
+   "pattern": "mottled",
+   "babyScale": 1.0,
+   "skin": {
+    "belly": 0,
+    "moss": 0.5,
+    "mossTop": true
+   },
+   "faces": {
+    "Top": [
+     2.5,
+     3.25,
+     2.25,
+     1.5
+    ],
+    "Bottom": [
+     5.0,
+     3.25,
+     2.25,
+     1.5
+    ],
+    "Front": [
+     14.5,
+     6.5,
+     2.25,
+     0.75
+    ],
+    "Back": [
+     17.0,
+     6.5,
+     2.25,
+     0.75
+    ],
+    "Left": [
+     19.5,
+     6.5,
+     1.5,
+     0.75
+    ],
+    "Right": [
+     21.25,
+     6.5,
+     1.5,
+     0.75
+    ]
+   }
+  },
+  {
+   "name": "Cruz4",
+   "parent": "Capa4",
+   "size": [
+    1.575,
+    0.675,
+    2.25
+   ],
+   "joint": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "pivot": null,
+   "rot": null,
+   "tilt": null,
+   "ramp": "body",
+   "neon": false,
+   "flat": false,
+   "pattern": "mottled",
+   "babyScale": 1.0,
+   "skin": {
+    "belly": 0,
+    "moss": 0.5,
+    "mossTop": true
+   },
+   "faces": {
+    "Top": [
+     19.5,
+     0.0,
+     1.5,
+     2.25
+    ],
+    "Bottom": [
+     21.25,
+     0.0,
+     1.5,
+     2.25
+    ],
+    "Front": [
+     23.0,
+     6.5,
+     1.5,
+     0.75
+    ],
+    "Back": [
+     24.75,
+     6.5,
+     1.5,
+     0.75
+    ],
+    "Left": [
+     26.5,
+     6.5,
+     2.25,
+     0.75
+    ],
+    "Right": [
+     29.0,
+     6.5,
+     2.25,
+     0.75
+    ]
+   }
+  },
+  {
+   "name": "Capa5",
+   "parent": "Capa4",
+   "size": [
+    1.575,
+    0.45,
+    0.9
+   ],
+   "joint": [
+    0.0,
+    0.5625,
+    0.0
+   ],
+   "pivot": null,
+   "rot": null,
+   "tilt": null,
+   "ramp": "body",
+   "neon": false,
+   "flat": false,
+   "pattern": "mottled",
+   "babyScale": 1.0,
+   "skin": {
+    "belly": 0,
+    "moss": 1,
+    "mossTop": true
+   },
+   "faces": {
+    "Top": [
+     24.25,
+     5.0,
+     1.5,
+     1.0
+    ],
+    "Bottom": [
+     26.0,
+     5.0,
+     1.5,
+     1.0
+    ],
+    "Front": [
+     0.0,
+     7.5,
+     1.5,
+     0.5
+    ],
+    "Back": [
+     1.75,
+     7.5,
+     1.5,
+     0.5
+    ],
+    "Left": [
+     3.5,
+     7.5,
+     1.0,
+     0.5
+    ],
+    "Right": [
+     4.75,
+     7.5,
+     1.0,
+     0.5
+    ]
+   }
+  },
+  {
+   "name": "Cruz5",
+   "parent": "Capa5",
+   "size": [
+    0.9,
+    0.45,
+    1.575
+   ],
+   "joint": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "pivot": null,
+   "rot": null,
+   "tilt": null,
+   "ramp": "body",
+   "neon": false,
+   "flat": false,
+   "pattern": "mottled",
+   "babyScale": 1.0,
+   "skin": {
+    "belly": 0,
+    "moss": 1,
+    "mossTop": true
+   },
+   "faces": {
+    "Top": [
+     7.5,
+     3.25,
+     1.0,
+     1.5
+    ],
+    "Bottom": [
+     8.75,
+     3.25,
+     1.0,
+     1.5
+    ],
+    "Front": [
+     6.0,
+     7.5,
+     1.0,
+     0.5
+    ],
+    "Back": [
+     7.25,
+     7.5,
+     1.0,
+     0.5
+    ],
+    "Left": [
+     8.5,
+     7.5,
+     1.5,
+     0.5
+    ],
+    "Right": [
+     10.25,
+     7.5,
+     1.5,
+     0.5
+    ]
+   }
+  }
+ ]
+}
