@@ -380,3 +380,22 @@ Errores que ya se resolvieron y no hay que reintroducir:
   al girar; si tocan el piso se levantan; sentada, la primera compensa la inclinación del anca.
 - Hermitaño: hombros en x 2.9 y todo el brazo girado 20° hacia adelante alrededor del hombro (en
   `creatures.py`, `fwd20` rota cada dirección del `limb`).
+
+## 22. Correcciones 4 (03/12): IA por temperamento, ragdoll y rendimiento
+- **Temperamento** (`SpeciesStats.ai.style`): toda especie nueva elige uno. `Territorial` (defiende zona,
+  crías y familia: avisa encarando y después carga; las de cola dan cabezazo y giran para el coletazo),
+  `Jauria` (caza en manada: acecho agazapada → ráfaga → repliegue → rodeo con amagues de a una → ráfaga),
+  `Enterrador` (se entierra ante el peligro y sale tras ~7 s sin peligro; descansar es quedarse quieto, NO
+  enterrarse: si no, entra y sale todo el tiempo) y `Manso` (devuelve un golpe y la manada escapa junta).
+- **Golpes**: `CreatureCombat.reaches` mide contra la caja del rival (punto más cercano), no contra su
+  centro. La IA usa la misma función para decidir si ya está a tiro: si mide distinto que el combate, la IA
+  tira golpes que no pegan o no tira nunca (pasaba con criaturas grandes).
+- **Ragdoll** (`server/Creatures/Ragdoll.luau`): se aflojan por nombre `Leg*`, `Foot*`, `Neck<n>`, `Head`,
+  `HeadBack`, `Tail<n>`, `Chest`, `Spine`, `Claw[AB][LR]`; el resto queda soldado. Una especie nueva con esos
+  nombres ya tiene ragdoll. A los 4.5 s se ancla todo (el cadáver no cuesta física).
+- **Rendimiento**: las piezas de menos de 0.9 studs no proyectan sombra; ninguna pieza tiene CanTouch ni
+  CanQuery. El cliente anima por distancia (cada 1/2/4/8 cuadros, fuera de pantalla cada 12) y lejos (130+)
+  saca las texturas. El servidor mueve las Root con un solo `BulkMoveTo`, no escribe la CFrame si está quieta
+  y no pone atributos por cuadro (cada atributo que cambia viaja a todos los clientes).
+- **Comer y beber**: la cabeza se baja hasta tocar el pasto o el agua midiendo cuánto falta (`eatDip`), no
+  con un ángulo fijo: cada especie tiene otro cuello.
