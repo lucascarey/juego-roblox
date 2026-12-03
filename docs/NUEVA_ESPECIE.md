@@ -399,3 +399,25 @@ Errores que ya se resolvieron y no hay que reintroducir:
   y no pone atributos por cuadro (cada atributo que cambia viaja a todos los clientes).
 - **Comer y beber**: la cabeza se baja hasta tocar el pasto o el agua midiendo cuánto falta (`eatDip`), no
   con un ángulo fijo: cada especie tiene otro cuello.
+
+## 23. Aprendido con la especie 5 (Picón, 03/12)
+- **Parada en idle y en cuatro al caminar** (`SpeciesStats.idleUpright`): el animador sostiene la pose de
+  "encabritarse" (`self.rear`) con un resorte cuando está quieta, sin acción, sin comer ni descansar; el cuerpo
+  se levanta 0.7 rad por unidad (las demás 0.42), los brazos van abajo-adelante y la cola compensa para no
+  clavarse en el piso. No hace falta otra animación.
+- **Nado** (`shared/Creatures/Swim.luau`): cada máquina decide sola con el terreno (rayo de agua + rayo de
+  fondo), con histéresis por modelo: no se replica nada. El jugador nada subiendo la `HipHeight` (el Humanoid
+  sigue "parado" en el fondo, `HipBase` guarda la de tierra); la IA pone la Root a la altura de flote; el
+  animador pone la pose. Necesita los atributos `AlturaCuerpo`/`AltoCuerpo` (los pone CreatureBuilder y los
+  actualiza CreatureBody.regrow al crecer). Estilos: `Cocodrilo` (patas pegadas, serpentea, espalda y media
+  cabeza afuera) y `Remo` (patalea, medio cuerpo hundido, cabeza afuera). Sin `swim` camina por el fondo.
+- La altura de la cabeza nadando se mide (como `eatDip`): el cuello sube/baja hasta dejar la cabeza a la
+  altura justa del agua. Con un ángulo fijo cada especie quedaba distinta.
+- **Picazo** (mordida de costado): `ActionOut.headRoll` gira la cabeza sobre su eje y `ActionOut.jaw` abre la
+  mandíbula (pieza `Jaw` colgando de la cabeza con pivote atrás). Ojos con párpados (`Eye*`/`Lid*`): el
+  animador alterna la transparencia al dormir (también flotando) o morir.
+- **Pieza que apunta hacia atrás** (cresta): rotación X positiva baja la punta. Usar negativa para levantarla.
+- **Zoo sin cercos**: la IA de las que no nadan elige destinos lejos del agua honda (`openSpot` con
+  `Swim.probe`); las de agua (`ai.water`) pasean por el lago (Bebedero con atributo `Lago`).
+- En el sandbox de la nube no se puede correr `luau-analyze` ni procesos en segundo plano en la PC de Lucas
+  (modo automático): el servidor http para subir texturas lo arranca Lucas.
