@@ -952,9 +952,10 @@ def picon():
                   skin=dict(belly=0.2), baby=0.9), P)
     mirrored(part("LegFL", "LegFU*", (0.85, 3.6, 0.95), (0, -1.6, 0), pivot=(0, 1.8, 0), ramp="leg", baby=0.9), P)
     mirrored(part("Paw", "LegFL*", (1.1, 0.45, 1.0), (0, -1.8, 0), pivot=(0, 0.22, 0.2), ramp="leg", baby=0.9), P)
-    for j, x in enumerate((-0.36, 0, 0.36), 1):
+    # Los dos dedos de los costados abiertos hacia afuera desde su base (Lucas 2026-12-04).
+    for j, (x, yaw) in enumerate(((-0.36, 20), (0, 0), (0.36, -20)), 1):
         mirrored(part(f"PawFinger{j}", "Paw*", (0.26, 0.26, 1.3), (x, -0.08, -1.05), pivot=(0, 0, 0.6),
-                      rot=(-8, 0, 0), ramp="leg", pattern="solid", baby=0.9), P)
+                      rot=(-8, yaw, 0), ramp="leg", pattern="solid", baby=0.9), P)
         mirrored(part(f"PawClaw{j}", f"PawFinger{j}*", (0.22, 0.24, 0.5), (0, -0.04, -0.85), pivot=(0, 0, 0.22),
                       rot=(-25, 0, 0), ramp="dark", pattern="solid", baby=0.9), P)
     # Cola larga de 5 tramos que se afinan; baja un poco y la punta vuelve a subir.

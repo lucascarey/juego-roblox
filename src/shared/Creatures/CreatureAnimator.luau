@@ -298,10 +298,17 @@ function CreatureAnimator.new(model: Model)
 					wasStance = true,
 					lastStep = 0,
 					-- El pie aparte es de la pata cuya caña lo sostiene (con 4 patas, la delantera no tiene "Foot").
+					-- Brazo (Picón): la mano con los dedos largos también se mantiene plana al caminar.
 					foot = if m["Foot" .. side]
 							and lowerPart
 							and m["Foot" .. side].Part0 == lowerPart
 						then m["Foot" .. side]
+						elseif
+							fb == "F"
+							and armElbow
+							and m["Paw" .. side]
+							and m["Paw" .. side].Part0 == lowerPart
+						then m["Paw" .. side]
 						else nil,
 					meta = meta,
 					metaPart = metaPart,
@@ -1024,9 +1031,11 @@ function CreatureAnimator:_locomotion(dt: number)
 				-- punta hacia atrás, pegado.
 				-- Parada en dos patas el cuerpo se inclina (rearPitch): el pie lo descuenta para quedar plano en el
 				-- piso (Lucas 2026-12-04: quedaba con la punta clavada en el pasto).
-				local level = if leg.front then 0 else -(self.rearPitch or 0)
+				local level = -(if leg.front then self.lastChestPitch or 0 else self.rearPitch or 0)
+				-- Mano: parada en dos patas cuelga del antebrazo (brazos de T-rex), no se aplana.
+				local flat = if leg.front then 1 - math.min(rear, 1) else 1
 				leg.foot.Transform = CFrame.Angles(
-					(-(hx + kneeA + metaA) * (1 - 0.6 * self.pose.air.x) + curl + level) * (1 - sw)
+					(-(hx + kneeA + metaA) * (1 - 0.6 * self.pose.air.x) + curl + level) * (1 - sw) * flat
 						+ (if self.croc then -1.5 * sw else 0),
 					0,
 					0
@@ -1034,7 +1043,7 @@ function CreatureAnimator:_locomotion(dt: number)
 			end
 		end
 		-- Mano (Picón): nadando como cocodrilo también va con la punta hacia atrás.
-		if leg.front and self.croc then
+		if leg.front and self.croc and not leg.foot then
 			local paw = self.m["Paw" .. (if leg.left then "L" else "R")]
 			if paw then
 				paw.Transform = CFrame.Angles(-1.5 * sw, 0, 0)
