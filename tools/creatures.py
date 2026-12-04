@@ -363,8 +363,8 @@ def musgo():
     P.append(part("Neck2", "Neck1", (1.25, 1.25, 1.75), (0, 0, -0.75), pivot=(0, 0, 0.75), rot=(8, 0, 0), skin=dict(belly=0.3, moss=0.25), baby=0.85))
     P.append(part("Head", "Neck2", (2.25, 1.75, 2.25), (0, 0, -0.75), pivot=(0, -0.2, 0.6), rot=(-46, 0, 0), skin=dict(belly=0.45, moss=0.15), baby=1.9))
     # Antenas: dos segmentos cada una, hacia atrás y un poco abiertas.
-    mirrored(part("Ant1", "Head", (0.45, 1.1, 0.45), (0.55, 0.875, 0.35), pivot=(0, -0.5, 0), rot=(30, 0, -14), ramp="horn", pattern="solid", baby=1.7), P)
-    mirrored(part("Ant2", "Ant1*", (0.4, 1, 0.4), (0, 0.5, 0), pivot=(0, -0.45, 0), rot=(8, 0, 0), ramp="horn", pattern="solid", baby=1.7), P)
+    mirrored(part("Ant1", "Head", (0.45, 1.1, 0.45), (0.55, 0.875, 0.35), pivot=(0, -0.5, 0), rot=(30, 0, -14), ramp="horn", baby=1.7), P)
+    mirrored(part("Ant2", "Ant1*", (0.4, 1, 0.4), (0, 0.5, 0), pivot=(0, -0.45, 0), rot=(8, 0, 0), ramp="horn", baby=1.7), P)
     # Barba de musgo colgando del cuello.
     P.append(part("Beard1", "Neck1", (1.25, 1.5, 0.5), (0, -0.6, -0.4), pivot=(0, 0.7, 0), rot=(-38, 0, 0), ramp="moss", baby=0.7))
     P.append(part("Beard2", "Beard1", (1, 1.25, 0.4), (0, -0.7, 0), pivot=(0, 0.6, 0), ramp="moss", baby=0.7))
@@ -375,12 +375,19 @@ def musgo():
     mirrored(part("LegFL", "LegFU*", (1.5, 1.75, 1.5), (0, -0.875, 0), pivot=(0, 0.875, 0), skin=low, baby=0.8), P)
     mirrored(part("LegBU", "Rear", (1.5, 1.75, 1.5), (1.25, -1.6, 0.6), pivot=(0, 0.75, 0), skin=leg, baby=0.8), P)
     mirrored(part("LegBL", "LegBU*", (1.5, 1.75, 1.5), (0, -0.875, 0), pivot=(0, 0.875, 0), skin=low, baby=0.8), P)
-    # Cola larga: cuatro bloques que se afinan.
+    # Cola larga: cuatro bloques que se afinan. Desde cría ya es una cola de verdad (Lucas 2026-12-02: con la
+    # cola cortita el coletazo de la cría no tenía sentido): mismo grosor relativo que el cuerpo, un poco más corta.
     prev, plen = "Rear", 3.5
     for i, (w, h, l) in enumerate(((2, 1.75, 3.5), (1.5, 1.4, 3.25), (1.25, 1.1, 3), (1, 0.9, 2.75)), 1):
         P.append(part(f"Tail{i}", prev, (w, h, l), (0, 0.85 if i == 1 else 0, plen / 2), pivot=(0, 0, -l / 2),
-                      rot=(-4 if i == 1 else 2, 0, 0), skin=dict(moss=0.4), baby=0.55 if i == 1 else 0.3))
+                      rot=(-4 if i == 1 else 2, 0, 0), skin=dict(moss=0.4), baby=(1, 1, 0.8)))
         prev, plen = f"Tail{i}", l
+    # Dos púas en la punta de la cola, una para cada lado, curvadas un poco hacia arriba y hacia atrás (como las
+    # del estegosaurio). Dos tramos: la base sale hacia afuera y la punta dobla hacia arriba.
+    mirrored(part("TailSpike", "Tail4", (0.4, 1.3, 0.4), (0.35, 0.15, 0.75), pivot=(0, -0.6, 0), rot=(-40, 0, -55),
+                  ramp="horn", baby=0.8), P)
+    mirrored(part("TailSpikeTip", "TailSpike*", (0.3, 0.9, 0.3), (0, 0.6, 0), pivot=(0, -0.4, 0), rot=(-8, 0, 30),
+                  ramp="horn", baby=0.8), P)
     return {"name": "Musgo", "seed": 11, "babySize": 0.38, "ramps": MUSGO_RAMPS, "parts": P}
 
 
@@ -484,9 +491,9 @@ def grieta():
                       skin=dict(cracks=0.2), baby=1.0), P)
         # Punta de cada dedo: una garra que se afina en dos bloques y apunta hacia abajo y adelante.
         mirrored(part(f"Claw{j}", f"Toe{j}*", (0.36, 0.36, 0.65), (0, 0, -ln / 2), pivot=(0, 0, 0.3), rot=(-8, 0, 0),
-                      ramp="dark", pattern="solid", baby=1.0), P)
+                      ramp="dark", baby=1.0), P)
         mirrored(part(f"ClawTip{j}", f"Claw{j}*", (0.2, 0.2, 0.5), (0, -0.03, -0.32), pivot=(0, 0, 0.22), rot=(-8, 0, 0),
-                      ramp="dark", pattern="solid", baby=1.0), P)
+                      ramp="dark", baby=1.0), P)
     # Cola de contrapeso (~1.4 veces el cuerpo, como en la planilla): seis bloques que se afinan, bajan
     # hacia el suelo y se enroscan al final, sin quedar más abajo que los pies.
     prev, plen = "Rear", 3
@@ -505,9 +512,9 @@ def grieta():
     # Articuladas en dos tramos (el animador las hace tambalear) y apenas más largas: 0.7 + 0.55.
     for i, (parent, z, top) in enumerate(spikes, 1):
         P.append(part(f"Spike{i}", parent, (0.3, 0.7, 0.3), (0, top, z), pivot=(0, -0.35, 0), rot=(30, 0, 0),
-                      ramp="dark", pattern="solid", baby=0.5))
+                      ramp="dark", baby=0.5))
         P.append(part(f"SpikeTip{i}", f"Spike{i}", (0.2, 0.55, 0.2), (0, 0.35, 0), pivot=(0, -0.275, 0),
-                      rot=(8, 0, 0), ramp="dark", pattern="solid", baby=0.5))
+                      rot=(8, 0, 0), ramp="dark", baby=0.5))
     return {
         "name": "Grieta",
         "seed": 21,
@@ -614,10 +621,10 @@ def hermitano():
     P.append(part("Chest", "Rear", (3.75, 1.75, 1.25), (0, -0.1, -2.6), pivot=(0, 0, 0.625), ramp="stone", skin=skinM))
     # Boca (frente de la planilla: cuatro barras): las dos del centro fijas y las dos de afuera son los
     # flagelos, de tres tramos, que se mueven siempre.
-    mirrored(part("Mouth", "Chest", (0.5, 1.0, 0.35), (0.35, -0.6, -0.55), pivot=(0, 0.5, 0), rot=(8, 0, 0), ramp="dark", pattern="solid"), P)
-    mirrored(part("Flag1", "Chest", (0.45, 0.6, 0.4), (1.0, -0.6, -0.55), pivot=(0, 0.3, 0), rot=(10, 0, 4), ramp="moss", pattern="solid"), P)
-    mirrored(part("Flag2", "Flag1*", (0.4, 0.5, 0.35), (0, -0.3, 0), pivot=(0, 0.25, 0), rot=(6, 0, 0), ramp="moss", pattern="solid"), P)
-    mirrored(part("Flag3", "Flag2*", (0.3, 0.45, 0.3), (0, -0.25, 0), pivot=(0, 0.225, 0), rot=(6, 0, 0), ramp="dark", pattern="solid"), P)
+    mirrored(part("Mouth", "Chest", (0.5, 1.0, 0.35), (0.35, -0.6, -0.55), pivot=(0, 0.5, 0), rot=(8, 0, 0), ramp="dark"), P)
+    mirrored(part("Flag1", "Chest", (0.45, 0.6, 0.4), (1.0, -0.6, -0.55), pivot=(0, 0.3, 0), rot=(10, 0, 4), ramp="moss"), P)
+    mirrored(part("Flag2", "Flag1*", (0.4, 0.5, 0.35), (0, -0.3, 0), pivot=(0, 0.25, 0), rot=(6, 0, 0), ramp="moss"), P)
+    mirrored(part("Flag3", "Flag2*", (0.3, 0.45, 0.3), (0, -0.25, 0), pivot=(0, 0.225, 0), rot=(6, 0, 0), ramp="dark"), P)
 
     # Caparazón de piedra (pedido de Lucas, 2026-11-28): falda de laterales verticales y domo, en capas de
     # cuatro cajas en cruz; cada caja corrida y de ancho distinto al azar para que el contorno sea
@@ -692,7 +699,7 @@ def hermitano():
                 j = (0, plen / 2, 0)
             lean = (i * 37 % 30) - 15
             P.append(part(f"Grass{i}_{k}", prev, (0.25, ln, 0.25), j, pivot=(0, -ln / 2, 0),
-                          rot=(lean if k == 1 else 12, 0, (i * 23 % 24) - 12), ramp="moss", pattern="solid"))
+                          rot=(lean if k == 1 else 12, 0, (i * 23 % 24) - 12), ramp="moss"))
             prev, plen = f"Grass{i}_{k}", ln
 
     # Patas: 3 por lado, en abanico (adelante 28°, costado, atrás 28°). Salen de abajo de la falda:
@@ -738,7 +745,7 @@ def hermitano():
     for nm, x in (("ClawJaw", 0.32), ("ClawFinger", -0.32)):
         mirrored(part(nm, "ClawHand*", (0.6, 0.7, 1.0), (x, -0.5, 0), pivot=(0, 0.35, 0), ramp="stone",
                       skin=dict(belly=0.4, cracks=0.2)), P)
-        mirrored(part(f"{nm}Tip", f"{nm}*", (0.45, 0.3, 0.8), (0, -0.35, 0), pivot=(0, 0.15, 0), ramp="dark", pattern="solid"), P)
+        mirrored(part(f"{nm}Tip", f"{nm}*", (0.45, 0.3, 0.8), (0, -0.35, 0), pivot=(0, 0.15, 0), ramp="dark"), P)
     return {
         "name": "Hermitano",
         "seed": 31,
@@ -807,9 +814,9 @@ def vigia():
         ("LobeC", (0.5, 1.3, 0.65), (0.55, 0, 1), None),
     ), ramp="moss", baby=2.0)
     # Antenas: dos tramos finos casi verticales, apenas abiertos, con la bolita azul en la punta.
-    mirrored(part("Ant1", "Head", (0.3, 1.6, 0.3), (0.45, 0.45, 0.1), pivot=(0, -0.8, 0), rot=(-5, 0, -8), ramp="body", pattern="solid", baby=0.8), P)
-    mirrored(part("Ant2", "Ant1*", (0.25, 1.5, 0.25), (0, 0.8, 0), pivot=(0, -0.75, 0), rot=(0, 0, -6), ramp="body", pattern="solid", baby=0.8), P)
-    mirrored(part("AntBall", "Ant2*", (0.6, 0.6, 0.6), (0, 0.85, 0), ramp="moss", pattern="solid", baby=1.0), P)
+    mirrored(part("Ant1", "Head", (0.3, 1.6, 0.3), (0.45, 0.45, 0.1), pivot=(0, -0.8, 0), rot=(-5, 0, -8), ramp="body", baby=0.8), P)
+    mirrored(part("Ant2", "Ant1*", (0.25, 1.5, 0.25), (0, 0.8, 0), pivot=(0, -0.75, 0), rot=(0, 0, -6), ramp="body", baby=0.8), P)
+    mirrored(part("AntBall", "Ant2*", (0.6, 0.6, 0.6), (0, 0.85, 0), ramp="moss", baby=1.0), P)
     # Patas largas y finas. Delanteras rectas (6.4 studs) bajo el pecho.
     leg = dict(belly=0.25)
     mirrored(part("LegFU", "Chest", (1.0, 4.125, 1.0), (1.05, -1.35, -0.6), pivot=(0, 2.0625, 0), skin=leg, baby=1.1), P)
@@ -826,9 +833,9 @@ def vigia():
     spikes = (("Chest", -1.0, 1.95), ("Chest", 0.2, 1.95), ("Chest", 1.3, 1.95), ("Rear", -0.6, 1.8), ("Rear", 0.6, 1.8))
     for i, (parent, z, top) in enumerate(spikes, 1):
         P.append(part(f"Spike{i}", parent, (0.4, 0.45, 0.45), (0, top, z), pivot=(0, -0.2, 0), rot=(28, 0, 0),
-                      ramp="moss", pattern="solid", baby=0.5))
+                      ramp="moss", baby=0.5))
         P.append(part(f"SpikeTip{i}", f"Spike{i}", (0.25, 0.35, 0.25), (0, 0.22, 0), pivot=(0, -0.17, 0),
-                      rot=(8, 0, 0), ramp="moss", pattern="solid", baby=0.5))
+                      rot=(8, 0, 0), ramp="moss", baby=0.5))
     # Cuatro colas de crin (pedido de Lucas, 2026-11-30): hilos apenas más finos que las antenas que salen
     # juntos de arriba de la cadera, suben y caen como la cola de un caballo árabe, con un bulbito azul en la
     # punta. Cada una un poco abierta y de largo distinto; la animación las mece (Cola<k>_<i>).
@@ -837,9 +844,9 @@ def vigia():
         for i, rx in enumerate((-60, 30, 40, 35, 25), 1):
             joint = (x, 1.75, 1.4) if i == 1 else (0, 0, ln / 2)
             P.append(part(f"Cola{k}_{i}", prev, (0.2, 0.2, ln), joint, pivot=(0, 0, -ln / 2),
-                          rot=(rx, yaw if i == 1 else 0, 0), ramp="body", pattern="solid", baby=(1, 1, 0.6)))
+                          rot=(rx, yaw if i == 1 else 0, 0), ramp="body", baby=(1, 1, 0.6)))
             prev = f"Cola{k}_{i}"
-        P.append(part(f"Cola{k}Bulbo", prev, (0.4, 0.4, 0.4), (0, 0, ln / 2 + 0.1), ramp="moss", pattern="solid"))
+        P.append(part(f"Cola{k}Bulbo", prev, (0.4, 0.4, 0.4), (0, 0, ln / 2 + 0.1), ramp="moss"))
     return {"name": "Vigia", "seed": 41, "babySize": 0.3, "ramps": VIGIA_RAMPS,
             "solids": {"eye": (24, 18, 32)}, "parts": P}
 
@@ -859,6 +866,159 @@ def huevo_vigia():
 
 
 
+PICON_RAMPS = {
+    # Azul con manchas claras, panza celeste casi blanca, máscara azul marino en la cara, cresta amarilla a
+    # naranja y placas naranjas (las de la cola rojizas). Azules un poco oscuros: con la luz de Roblox se aclaran.
+    "body": [(26, 58, 118), (34, 74, 142), (44, 92, 166), (58, 112, 188), (76, 134, 206)],
+    "belly": [(112, 152, 184), (130, 170, 200), (148, 186, 214), (166, 200, 226), (184, 214, 236)],
+    "leg": [(46, 58, 92), (56, 70, 108), (68, 84, 124), (82, 98, 140), (96, 112, 156)],
+    "mask": [(22, 26, 60), (28, 34, 74), (36, 44, 90), (46, 56, 106), (58, 68, 122)],
+    "snout": [(44, 60, 104), (54, 72, 120), (66, 86, 138), (80, 100, 154), (94, 114, 168)],
+    "crest": [(214, 134, 18), (228, 156, 24), (238, 178, 32), (244, 196, 42), (248, 212, 58)],
+    "plate": [(194, 88, 18), (212, 108, 22), (226, 128, 28), (236, 150, 34), (242, 172, 44)],
+    "plateRed": [(140, 50, 28), (160, 62, 32), (178, 76, 38), (194, 90, 44), (208, 106, 50)],
+    "moss": [(34, 66, 26), (42, 80, 30), (52, 94, 36), (62, 108, 42), (74, 122, 48)],
+    "flower": [(128, 24, 104), (148, 34, 124), (168, 46, 144), (186, 60, 162), (202, 76, 178)],
+    "dark": [(20, 22, 34), (26, 28, 42), (32, 34, 50), (40, 42, 60), (48, 50, 70)],
+}
+
+
+def picon():
+    """Especie 5 (planilla de Lucas, 2026-12-03, docs/referencias/picon_planilla.png): omnívora de 4 patas.
+    Frente 2 patas en el piso + 2 brazos, perfil 2 + 2, arriba 2 + 2: cuadrúpeda con traseras largas y
+    delanteras cortas (quieta se para en las traseras; camina y corre en 4). Cuello largo grueso con garganta
+    clara, cabeza con máscara azul marino, mandíbula aparte y ojo amarillo chico (sin brillo). Cresta enorme
+    amarilla a naranja hacia arriba y atrás con una ventana cerca de la punta. Placas naranjas en dos filas en
+    el lomo y una fila chica en la cola, con musgo verde y flores magenta en la base. Cola larga de 5 tramos.
+    Medidas tomadas de la planilla a 26 px por stud y después escaladas (scale).
+    Cría y joven iguales, con la cresta y las placas más chicas (Lucas 2026-12-03)."""
+    body = dict(belly=0.32)
+    P = []
+    # Cuerpo: anca (raíz) sobre las patas largas y pecho inclinado hacia adelante y abajo (las delanteras son
+    # más cortas, como en la planilla).
+    # Torso un poco más largo (Lucas 2026-12-03).
+    P.append(part("Rear", "Root", (4.8, 5.6, 5.3), (0, 10.0, 0.6), skin=body, baby=(1, 1, 0.85)))
+    P.append(part("Chest", "Rear", (4.6, 5.6, 5.3), (0, -0.1, -2.65), pivot=(0, 0, 2.65), rot=(-16, 0, 0),
+                  skin=body, baby=(1, 1, 0.85)))
+    # Cuello grueso en dos tramos (S) con garganta clara, y la cabeza horizontal.
+    P.append(part("Neck1", "Chest", (2.9, 2.9, 3.2), (0, 1.0, -2.35), pivot=(0, 0, 1.5), rot=(54, 0, 0),
+                  skin=dict(belly=0.45), baby=0.9))
+    P.append(part("Neck2", "Neck1", (2.6, 2.6, 3.0), (0, 0, -1.6), pivot=(0, 0, 1.4), rot=(22, 0, 0),
+                  skin=dict(belly=0.45), baby=0.9))
+    P.append(part("Head", "Neck2", (3.0, 3.0, 3.0), (0, 0.1, -1.5), pivot=(0, -0.5, 1.2), rot=(-60, 0, 0),
+                  ramp="dark", skin=dict(belly=0.2), baby=1.05))
+    # Pico (Lucas 2026-12-03: "que sea un pico claro, puntiagudo"): cuatro bloques que se afinan y la punta
+    # curvada hacia abajo; la mandíbula de abajo, más corta y también en punta, abre en el Picazo. Oscuro, no del
+    # color de la piel (Lucas 2026-12-03).
+    P.append(part("Snout", "Head", (2.4, 1.6, 1.5), (0, 0.2, -1.5), pivot=(0, 0, 0.75), ramp="dark", baby=1.05))
+    P.append(part("Beak2", "Snout", (1.8, 1.25, 1.3), (0, -0.1, -0.75), pivot=(0, 0, 0.65), rot=(-6, 0, 0),
+                  ramp="dark", baby=1.05))
+    P.append(part("Beak3", "Beak2", (1.2, 0.95, 1.1), (0, -0.08, -0.65), pivot=(0, 0, 0.55), rot=(-10, 0, 0),
+                  ramp="dark", baby=1.05))
+    P.append(part("BeakTip", "Beak3", (0.6, 0.65, 0.9), (0, -0.05, -0.55), pivot=(0, 0.1, 0.45), rot=(-26, 0, 0),
+                  ramp="dark", baby=1.05))
+    P.append(part("Jaw", "Head", (2.0, 0.7, 2.9), (0, -1.15, -0.3), pivot=(0, 0.15, 1.45), ramp="dark", baby=1.05))
+    P.append(part("JawTip", "Jaw", (1.1, 0.5, 1.3), (0, -0.05, -1.45), pivot=(0, 0, 0.65), rot=(-4, 0, 0),
+                  ramp="dark", baby=1.05))
+    # Ojo amarillo chico (sólido, sin brillo) y párpado oscuro que la animación muestra al dormir.
+    mirrored(part("Eye", "Head", (0.08, 0.4, 0.4), (1.51, 0.5, -0.8), ramp="eye", flat=True, baby=1.05), P)
+    mirrored(part("Lid", "Head", (0.1, 0.12, 0.5), (1.52, 0.5, -0.8), ramp="dark", flat=True, baby=1.05), P)
+    # Cresta: una hoja fina que sube hacia atrás desde la nuca (~29° sobre la cabeza), se ensancha y termina
+    # en una punta cuadrada con una ventana rectangular (marco de cuatro bloques).
+    P.append(part("Crest1", "Head", (0.75, 3.0, 4.4), (0, 1.5, -1.0), pivot=(0, -1.5, -2.2), ramp="crest", baby=0.35))
+    P.append(part("Crest2", "Crest1", (0.75, 4.8, 3.2), (0, 0.9, 1.0), pivot=(0, 0, -1.6), rot=(-26, 0, 0),
+                  ramp="crest", baby=1.0))
+    P.append(part("CrestTop", "Crest2", (0.75, 1.6, 3.0), (0, 1.6, 1.6), pivot=(0, 0, -1.5), ramp="plate", baby=1.0))
+    P.append(part("CrestBot", "Crest2", (0.75, 1.6, 3.0), (0, -1.6, 1.6), pivot=(0, 0, -1.5), ramp="plate", baby=1.0))
+    P.append(part("CrestEnd", "CrestTop", (0.75, 4.8, 1.0), (0, 0.8, 1.5), pivot=(0, 2.4, -0.5), ramp="plate", baby=1.0))
+    # Traseras: muslo grande, caña y pie largo con tres dedos de garra oscura.
+    mirrored(part("LegBU", "Rear", (2.2, 4.4, 3.4), (2.05, -1.6, 0.6), pivot=(0, 1.3, 0), skin=dict(belly=0.15), baby=0.9), P)
+    mirrored(part("LegBL", "LegBU*", (1.7, 3.6, 1.9), (0, -2.2, 0.2), pivot=(0, 1.8, 0), ramp="leg", baby=0.9), P)
+    mirrored(part("Foot", "LegBL*", (2.1, 1.1, 3.0), (0, -1.8, 0), pivot=(0, 0.55, 0.65), ramp="leg", baby=0.9), P)
+    for j, x in enumerate((-0.65, 0, 0.65), 1):
+        mirrored(part(f"Toe{j}", "Foot*", (0.55, 0.7, 1.1), (x, -0.2, -1.4), pivot=(0, 0, 0.5), ramp="leg",
+                      pattern="solid", baby=0.9), P)
+        mirrored(part(f"Claw{j}", f"Toe{j}*", (0.45, 0.45, 0.6), (0, -0.1, -0.55), pivot=(0, 0, 0.25), rot=(-10, 0, 0),
+                      ramp="dark", pattern="solid", baby=0.9), P)
+    # Brazos de espinosaurio (Lucas 2026-12-04): finos, un poco más largos que los de un T-rex para poder
+    # caminar y correr en 4; el codo dobla hacia atrás (como un brazo, no como una pata) y la mano tiene tres
+    # dedos largos con garra oscura. Girados para quedar verticales con el pecho inclinado.
+    mirrored(part("LegFU", "Chest", (1.05, 3.2, 1.2), (2.0, -1.5, -1.1), pivot=(0, 1.2, 0), rot=(16, 0, 0),
+                  skin=dict(belly=0.2), baby=0.9), P)
+    mirrored(part("LegFL", "LegFU*", (0.85, 3.6, 0.95), (0, -1.6, 0), pivot=(0, 1.8, 0), ramp="leg", baby=0.9), P)
+    mirrored(part("Paw", "LegFL*", (1.1, 0.45, 1.0), (0, -1.8, 0), pivot=(0, 0.22, 0.2), ramp="leg", baby=0.9), P)
+    # Los dos dedos de los costados abiertos hacia afuera desde su base (Lucas 2026-12-04).
+    for j, (x, yaw) in enumerate(((-0.36, 20), (0, 0), (0.36, -20)), 1):
+        mirrored(part(f"PawFinger{j}", "Paw*", (0.26, 0.26, 1.3), (x, -0.08, -1.05), pivot=(0, 0, 0.6),
+                      rot=(-8, yaw, 0), ramp="leg", pattern="solid", baby=0.9), P)
+        mirrored(part(f"PawClaw{j}", f"PawFinger{j}*", (0.22, 0.24, 0.5), (0, -0.04, -0.85), pivot=(0, 0, 0.22),
+                      rot=(-25, 0, 0), ramp="dark", pattern="solid", baby=0.9), P)
+    # Cola larga de 5 tramos que se afinan; baja un poco y la punta vuelve a subir.
+    prev, plen = "Rear", 5.3
+    sizes = ((3.8, 3.6, 2.8), (3.1, 2.9, 2.8), (2.5, 2.2, 2.7), (2.0, 1.6, 2.6), (1.6, 1.1, 2.6))
+    for i, (w, h, ln) in enumerate(sizes, 1):
+        P.append(part(f"Tail{i}", prev, (w, h, ln), (0, 0.4 if i == 1 else 0, plen / 2), pivot=(0, 0, -ln / 2),
+                      rot=((14, 3, 3, -6, -8)[i - 1], 0, 0), skin=dict(belly=0.3), baby=(1, 1, 0.75)))
+        prev, plen = f"Tail{i}", ln
+    # Placas del lomo: dos filas (las de adentro grandes sobre el pecho y el lomo, las de afuera medianas en la
+    # cadera), abiertas hacia afuera e inclinadas hacia atrás; cada una con un escalón en la punta. Lo primero
+    # que crece: en la cría son chiquitas.
+    plates = (
+        ("Chest", 0.75, 0.9, 2.45, 4.2, 2.8, "plate", 10),
+        ("Rear", 0.75, -1.4, 2.6, 3.6, 2.6, "plate", 10),
+        ("Rear", 1.65, 1.4, 2.5, 2.1, 1.9, "plate", 16),
+    )
+    for i, (parent, x, z, top, h, ln, ramp, roll) in enumerate(plates, 1):
+        mirrored(part(f"Plate{i}", parent, (0.55, h, ln), (x, top, z), pivot=(0, -h / 2 + 0.3, 0), rot=(24, 0, -roll),
+                      ramp=ramp, baby=0.3), P)
+        mirrored(part(f"PlateTip{i}", f"Plate{i}*", (0.5, h * 0.4, ln * 0.55), (0, h / 2, ln * 0.18),
+                      pivot=(0, -h * 0.2 + 0.1, 0), ramp="crest", baby=1.0), P)
+    for i, (h, ln) in enumerate(((1.9, 1.7), (1.4, 1.3), (1.0, 1.0)), 1):
+        tail = f"Tail{i + 1}"
+        top = (2.9, 2.2, 1.6)[i - 1] / 2
+        P.append(part(f"TailPlate{i}", tail, (0.45, h, ln), (0, top, 0), pivot=(0, -h / 2 + 0.25, 0), rot=(22, 0, 0),
+                      ramp="plateRed", baby=0.3))
+    # Musgo verde y flores magenta en la base de las placas y unas manchas en los costados.
+    tufts = (
+        ("Chest", (1.2, 2.6, 0.2), 1.0, "moss"), ("Chest", (-1.1, 2.6, 1.4), 0.9, "moss"),
+        ("Rear", (1.3, 2.7, -0.4), 1.1, "moss"), ("Rear", (-1.4, 2.7, 0.3), 1.0, "moss"),
+        ("Rear", (2.2, 1.7, 0.6), 0.9, "moss"), ("Tail2", (0.6, 1.4, 0.3), 0.8, "moss"),
+        ("Chest", (1.5, 2.7, 0.9), 0.75, "flower"), ("Chest", (1.0, 2.75, 1.5), 0.6, "flower"),
+        ("Rear", (1.6, 2.75, -0.9), 0.75, "flower"), ("Rear", (-1.6, 2.75, -0.1), 0.65, "flower"),
+        ("Rear", (2.35, 1.1, 0.0), 0.7, "flower"), ("Rear", (2.35, 0.5, 0.7), 0.55, "flower"),
+        ("Chest", (2.25, 0.6, -0.4), 0.6, "flower"), ("Tail2", (0.2, 1.5, -0.2), 0.6, "flower"),
+        ("Tail2", (-0.5, 1.45, 0.4), 0.5, "flower"),
+    )
+    for i, (parent, pos, s, ramp) in enumerate(tufts, 1):
+        P.append(part(f"Tuft{i}", parent, (s, s * 0.7, s), pos, ramp=ramp, pattern="solid" if ramp == "flower" else "mottled",
+                      baby=0.3))
+    return {
+        "name": "Picon",
+        "seed": 51,
+        "scale": 0.75,  # más grande que Grieta (0.6 de la escala de la planilla de Musgo) y un poco más que Musgo
+        "babySize": 0.4,
+        "ramps": PICON_RAMPS,
+        "solids": {"eye": (232, 196, 46)},
+        "parts": P,
+    }
+
+
+def huevo_picon():
+    """Huevo azul con la tapa naranja y manchas naranjas (sin planilla de Lucas: armado a ojo)."""
+    ramps = dict(PICON_RAMPS, moss=PICON_RAMPS["plate"])
+    P = []
+    prev, prev_h = "Root", 0
+    layers = ((2.5, 0.75, 0.1, 1), (3.25, 1.5, 0.25, 0.5), (3, 1.25, 0.35, 0), (2.5, 0.75, 0.5, 0), (1.75, 0.5, 1, 0))
+    for i, (w, h, moss, belly) in enumerate(layers, 1):
+        skin = dict(belly=belly, moss=moss, mossTop=i >= 4)
+        joint = (0, h / 2, 0) if prev == "Root" else (0, (prev_h + h) / 2, 0)
+        P.append(part(f"Capa{i}", prev, (w, h, w - 0.75), joint, skin=skin))
+        P.append(part(f"Cruz{i}", f"Capa{i}", (w - 0.75, h, w), (0, 0, 0), skin=skin))
+        prev, prev_h = f"Capa{i}", h
+    return {"name": "HuevoPicon", "seed": 53, "scale": 0.9, "ramps": ramps, "parts": P}
+
+
+
 if __name__ == "__main__":
     export(cuadrupedo())
     export(musgo())
@@ -869,3 +1029,5 @@ if __name__ == "__main__":
     export(huevo_hermitano())
     export(vigia())
     export(huevo_vigia())
+    export(picon())
+    export(huevo_picon())

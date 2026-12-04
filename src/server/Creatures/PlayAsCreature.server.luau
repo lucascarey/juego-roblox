@@ -13,6 +13,9 @@ local CreatureBuilder = require(ReplicatedStorage.Shared.Creatures.CreatureBuild
 local Species = require(ReplicatedStorage.Shared.Creatures.Species)
 local SpeciesStats = require(ReplicatedStorage.Shared.Creatures.SpeciesStats)
 local CreatureCombat = require(script.Parent.CreatureCombat)
+local Pounce = require(script.Parent.Pounce)
+local Ragdoll = require(script.Parent.Ragdoll)
+local Excavation = require(script.Parent.Parent.World.Excavation)
 
 local remotes = ReplicatedStorage:FindFirstChild("Remotes") or Instance.new("Folder")
 remotes.Name = "Remotes"
@@ -62,6 +65,7 @@ local function becomeCreature(player: Player, speciesName: string, age: number, 
 	hum.RequiresNeck = false
 	hum.BreakJointsOnDeath = false
 	hum.HipHeight = bodyY - boxY / 2
+	hum:SetAttribute("HipBase", hum.HipHeight) -- en el agua el cliente la sube (Swim)
 	local scale = SpeciesStats.ageScale(age)
 	hum.WalkSpeed = stats.walk * scale
 	hum.UseJumpPower = true
@@ -70,7 +74,16 @@ local function becomeCreature(player: Player, speciesName: string, age: number, 
 	hum.Health = hum.MaxHealth
 	hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 	hum.Parent = model
+	-- Al morir cae floja (ragdoll) hasta que reaparece.
+	hum.Died:Connect(function()
+		Pounce.cancel(model)
+		Ragdoll.apply(model)
+	end)
 	model:SetAttribute("Jugador", player.UserId)
+	-- Nace con la panza y el agua a medias: tiene que comer y tomar para crecer rápido (Growth.server).
+	model:SetAttribute("Hambre", 0.6)
+	model:SetAttribute("Sed", 0.6)
+	model:SetAttribute("EdadCuerpo", age)
 
 	local old = player.Character
 	player.Character = model
@@ -118,6 +131,40 @@ input.OnServerEvent:Connect(function(player: Player, kind: unknown, value: unkno
 	elseif kind == "Mirar" and typeof(value) == "Vector2" then
 		-- Hacia dónde mira la cabeza (para que los demás jugadores lo vean), dentro de lo posible.
 		model:SetAttribute("Mirar", Vector2.new(math.clamp(value.X, -1.3, 1.3), math.clamp(value.Y, -0.6, 0.5)))
+	elseif kind == "Carga" and typeof(value) == "boolean" then
+		-- Cargando el salto de ataque: la cola se mece (los demás lo ven).
+		local stats = SpeciesStats.get(model:GetAttribute("Species") :: string? or "")
+		model:SetAttribute("Cargando", if value and stats and stats.pounce then true else nil)
+	elseif kind == "Abalanzarse" and typeof(value) == "number" then
+		local stats = SpeciesStats.get(model:GetAttribute("Species") :: string? or "")
+		if stats and stats.pounce and not model:GetAttribute("Postura") and os.clock() >= (busyUntil[player] or 0) then
+			Pounce.start(model, player.Name, value)
+			busyUntil[player] = os.clock() + 1
+		end
+	elseif kind == "Beber" and typeof(value) == "boolean" then
+		-- Beber dura lo que se mantenga E sobre el agua (el cliente comprueba el agua).
+		if value and not model:GetAttribute("Postura") and os.clock() >= (busyUntil[player] or 0) then
+			model:SetAttribute("Accion", "Beber")
+			model:SetAttribute("AccionId", (model:GetAttribute("AccionId") :: number? or 0) + 1)
+		elseif not value and model:GetAttribute("Accion") == "Beber" then
+			model:SetAttribute("Accion", nil)
+		end
+	elseif kind == "Comer" and typeof(value) == "boolean" then
+		-- Herbívoras: E sobre el pasto come mientras se mantenga (Growth.server suma la comida).
+		-- Carnívoras y omnívoras: solo E junto a un cadáver (come carne).
+		local stats = SpeciesStats.get(model:GetAttribute("Species") :: string? or "")
+		local root = model.PrimaryPart
+		local grazer = stats ~= nil
+			and (
+				not SpeciesStats.eatsMeat(stats)
+				or (root ~= nil and CreatureCombat.nearestCorpse(root.Position, 6 + root.Size.Z * 2) ~= nil)
+			)
+		if value and grazer and not model:GetAttribute("Postura") and os.clock() >= (busyUntil[player] or 0) then
+			model:SetAttribute("Accion", "Comer")
+			model:SetAttribute("AccionId", (model:GetAttribute("AccionId") :: number? or 0) + 1)
+		elseif not value and model:GetAttribute("Accion") == "Comer" then
+			model:SetAttribute("Accion", nil)
+		end
 	elseif kind == "Agazapado" and typeof(value) == "boolean" then
 		-- Solo las especies que pueden (stats.crouch); queda como atributo para la animación y para la
 		-- visión nocturna futura.
@@ -145,6 +192,11 @@ input.OnServerEvent:Connect(function(player: Player, kind: unknown, value: unkno
 		if model:GetAttribute("Postura") or os.clock() < (busyUntil[player] or 0) then
 			return
 		end
+		-- Excavar solo sobre un montículo de tierra (Lucas 2026-12-03).
+		local root = model.PrimaryPart
+		if value == "Excavar" and not (root and Excavation.zoneAt(root.Position)) then
+			return
+		end
 		local dur = CreatureCombat.attack(model, value, player.Name) or ACTIONS[value]
 		if not dur then
 			return
@@ -160,6 +212,9 @@ input.OnServerEvent:Connect(function(player: Player, kind: unknown, value: unkno
 			end)
 		end
 		busyUntil[player] = os.clock() + dur
+		if value == "Excavar" then
+			Excavation.onDig(player, model)
+		end
 	end
 end)
 
@@ -175,7 +230,10 @@ RunService.Heartbeat:Connect(function(dt)
 		if model and hum and hum.Health > 0 then
 			local stats = SpeciesStats.get(model:GetAttribute("Species") :: string)
 			local posture = model:GetAttribute("Postura")
-			if stats and posture then
+			-- Con hambre o sed total no se recupera (si no, echarse tapaba el daño de no comer).
+			local starving = (model:GetAttribute("Hambre") :: number? or 1) <= 0
+				or (model:GetAttribute("Sed") :: number? or 1) <= 0
+			if stats and posture and not starving then
 				local rate = if posture == "Durmiendo" then stats.regenSleep else stats.regenRest
 				hum.Health = math.min(hum.MaxHealth, hum.Health + rate * dt)
 			end

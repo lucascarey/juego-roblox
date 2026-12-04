@@ -19,7 +19,13 @@ CreatureCombat.TIMING = {
 	Empujon = { hit = 0.4, total = 1.1 },
 	Mazazo = { hit = 0.58, total = 1.4 },
 	Pisoton = { hit = 0.7, total = 1.4 },
+	Coz = { hit = 0.38, total = 0.9 },
+	Picazo = { hit = 0.42, total = 1.1 },
 }
+
+-- Ataques de frente que van hacia donde mira la cabeza (la cámara del jugador), no hacia donde
+-- apunta el cuerpo (pedido de Lucas, 2026-12-02).
+local AIMED = { Mordisco = true, Mazazo = true, Cabezazo = true, Picazo = true }
 
 local function sizeOf(model: Model): (number, number)
 	local rear = model:FindFirstChild("Rear") :: BasePart?
@@ -33,6 +39,69 @@ local function sizeOf(model: Model): (number, number)
 		end
 	end
 	return len, tail
+end
+
+-- Caja de cada modelo (cacheada un instante: GetBoundingBox recorre todas las piezas).
+local boxCache: { [Model]: { cf: CFrame, half: Vector3, at: number } } = setmetatable({}, { __mode = "k" }) :: any
+local function boxOf(m: Model): (CFrame, Vector3)
+	local now = os.clock()
+	local c = boxCache[m]
+	if not c or now - c.at > 0.15 then
+		local cf, size = m:GetBoundingBox()
+		c = { cf = cf, half = size / 2, at = now }
+		boxCache[m] = c
+	end
+	local cc = c :: { cf: CFrame, half: Vector3, at: number }
+	return cc.cf, cc.half
+end
+
+-- Punto de la caja de un modelo más cercano a p (p mismo si está adentro).
+function CreatureCombat.closestPoint(m: Model, p: Vector3): Vector3
+	local cf, half = boxOf(m)
+	local rel = cf:PointToObjectSpace(p)
+	return cf:PointToWorldSpace(
+		Vector3.new(
+			math.clamp(rel.X, -half.X, half.X),
+			math.clamp(rel.Y, -half.Y, half.Y),
+			math.clamp(rel.Z, -half.Z, half.Z)
+		)
+	)
+end
+
+-- ¿El golpe kind, tirado desde cf (atacante con ese largo de cuerpo y de cola), alcanza al modelo t?
+-- Se mide contra la parte del cuerpo de t más cercana (su caja), no contra su centro: contra criaturas
+-- grandes (Musgo, Vigía) los golpes de frente nunca llegaban al centro y la IA "no acertaba"
+-- (Lucas 2026-12-03). Las áreas son además un poco más generosas que antes.
+function CreatureCombat.reaches(cf: CFrame, bodyLen: number, tailLen: number, kind: string, t: Model): boolean
+	local back = kind == "Coletazo" or kind == "Coz"
+	-- Origen: la punta de donde sale el golpe (hocico adelante, ancas atrás).
+	local origin = cf.Position + cf.LookVector * (if back then -bodyLen * 0.5 else bodyLen * 0.5)
+	local q = CreatureCombat.closestPoint(t, origin)
+	local rel = cf:PointToObjectSpace(q)
+	local dist = Vector3.new(rel.X, 0, rel.Z).Magnitude
+	if math.abs(rel.Y) > bodyLen * 1.2 + 2 then
+		return false -- muy arriba o muy abajo
+	end
+	if kind == "Coletazo" then
+		-- Semicírculo detrás del animal (+Z es atrás), de radio medio cuerpo + cola.
+		return rel.Z >= -bodyLen * 0.1 and dist < bodyLen * 0.55 + tailLen + 0.5
+	elseif kind == "Coz" then
+		-- Patada de caballo: atrás, cerca (las patas traseras), un poco más ancho que el cuerpo.
+		return rel.Z > 0 and dist < bodyLen * 1.25 + 0.5 and math.abs(rel.X) < bodyLen * 0.7
+	elseif kind == "Picazo" then
+		-- Estira el cuello: muerde más lejos que un mordisco, en un cono más angosto.
+		return rel.Z < bodyLen * 0.1 and dist < bodyLen * 1.4 + 0.8 and math.abs(rel.X) < bodyLen * 0.55 + 0.4
+	elseif kind == "Mazazo" then
+		-- Cuello largo: la cabeza cae lejos adelante.
+		return rel.Z < bodyLen * 0.1 and dist < bodyLen * 1.65 + 0.5 and math.abs(rel.X) < bodyLen * 0.75
+	end
+	-- Cabezazo, mordisco, pinzazo, empujón, pisotón: adelante, cerca, con un cono ancho.
+	return rel.Z < bodyLen * 0.1 and dist < bodyLen * 1.05 + 0.8 and math.abs(rel.X) < bodyLen * 0.65 + 0.4
+end
+
+-- Largo de cuerpo y de cola del atacante (para la IA, que decide si ya está a tiro).
+CreatureCombat.sizeOf = function(m: Model): (number, number)
+	return sizeOf(m)
 end
 
 -- Candidatos: personajes de jugadores y criaturas (menos el atacante y los huevos).
@@ -55,7 +124,7 @@ local function targets(attacker: Model): { Model }
 end
 
 -- Aplica el golpe al instante (llamar en el momento del impacto). Devuelve los modelos alcanzados.
-function CreatureCombat.resolve(attacker: Model, kind: string, attackerName: string): { Model }
+function CreatureCombat.resolve(attacker: Model, kind: string, attackerName: string, runK: number?): { Model }
 	local root = attacker.PrimaryPart
 	if not root or not attacker.Parent then
 		return {}
@@ -66,58 +135,102 @@ function CreatureCombat.resolve(attacker: Model, kind: string, attackerName: str
 	local scale = SpeciesStats.ageScale(age)
 	local bodyLen, tailLen = sizeOf(attacker)
 	local cf = root.CFrame
+	local look = attacker:GetAttribute("Mirar")
+	if AIMED[kind] and typeof(look) == "Vector2" then
+		cf *= CFrame.Angles(0, look.X, 0) -- la cabeza gira hasta ±1.3 rad con la cámara
+	end
 	local hits = {}
 	local group = attacker:GetAttribute("Grupo")
 	for _, t in targets(attacker) do
 		if group and t:GetAttribute("Grupo") == group then
 			continue -- no pegarle a la propia familia/manada
 		end
-		local tp = (t.PrimaryPart :: BasePart).Position
-		local rel = cf:PointToObjectSpace(tp)
-		local flat = Vector3.new(rel.X, 0, rel.Z)
-		local dist = flat.Magnitude
-		local hit = false
-		if kind == "Coletazo" then
-			-- Semicírculo detrás del animal (+Z es atrás), de radio medio cuerpo + cola.
-			hit = dist < bodyLen * 0.5 + tailLen and rel.Z >= 0
-		elseif kind == "Mazazo" then
-			-- Cuello largo: la cabeza cae lejos adelante.
-			hit = rel.Z < 0 and dist < bodyLen * 1.5 and math.abs(rel.X) < bodyLen * 0.6
-		elseif
-			kind == "Cabezazo"
-			or kind == "Mordisco"
-			or kind == "Pinzazo"
-			or kind == "Empujon"
-			or kind == "Pisoton"
-		then
-			-- Adelante, cerca.
-			hit = rel.Z < 0 and dist < bodyLen * 0.9 and math.abs(rel.X) < bodyLen * 0.5
+		if t:GetAttribute("Muerta") then
+			continue -- cadáveres: se comen, no se pelean
 		end
+		local hit = CreatureCombat.reaches(cf, bodyLen, tailLen, kind, t)
 		-- Enterrado (Hermitaño): intocable.
 		if hit and t:GetAttribute("Postura") == "Enterrado" then
 			hit = false
 		end
 		if hit then
 			table.insert(hits, t)
-			local hum = t:FindFirstChildOfClass("Humanoid")
-			local dmg = if stats
-				then (if kind == "Coletazo"
-					then stats.damageTail
-					elseif kind == "Mordisco" then stats.damageBite or stats.damageHead
-					elseif stats.damage and stats.damage[kind] then stats.damage[kind]
-					else stats.damageHead) * scale
-				else 10
+			local dmg = if stats then SpeciesStats.attackDamage(stats, kind) * scale else 10
+			-- Corriendo pega más fuerte (cabezazo de la Vigía).
+			local bonus = stats and stats.runBonus and stats.runBonus[kind]
+			if bonus and runK then
+				dmg *= 1 + bonus * runK
+			end
 			-- Caparazón: el que recibe el golpe puede tener armadura.
 			local tStats = SpeciesStats.get(t:GetAttribute("Species") :: string? or "")
 			dmg *= if tStats and tStats.armor then tStats.armor else 1
-			if hum then
-				hum:TakeDamage(dmg)
-			end
+			CreatureCombat.damage(t, dmg)
 			t:SetAttribute("AtacadoPor", attackerName)
 			t:SetAttribute("AtacadoEn", os.clock())
+			t:SetAttribute("Golpe", os.clock()) -- el cliente salpica sangre
 		end
 	end
 	return hits
+end
+
+-- Daño: a los personajes con Humanoid (jugadores) por el Humanoid; a las criaturas IA por su atributo Vida
+-- (CreatureAI las mata cuando llega a 0).
+function CreatureCombat.damage(t: Model, dmg: number)
+	local hum = t:FindFirstChildOfClass("Humanoid")
+	if hum then
+		hum:TakeDamage(dmg)
+		return
+	end
+	local vida = t:GetAttribute("Vida") :: number?
+	if vida then
+		t:SetAttribute("Vida", math.max(0, vida - dmg))
+	end
+end
+
+-- ¿Está viva? (jugador con vida o criatura IA con Vida > 0; los cadáveres no).
+function CreatureCombat.alive(t: Model): boolean
+	if t:GetAttribute("Muerta") then
+		return false
+	end
+	local hum = t:FindFirstChildOfClass("Humanoid")
+	if hum then
+		return hum.Health > 0
+	end
+	local vida = t:GetAttribute("Vida") :: number?
+	return vida == nil or vida > 0
+end
+
+-- Cadáver con carne más cercano a una posición (dentro de range).
+function CreatureCombat.nearestCorpse(pos: Vector3, range: number): Model?
+	local best, bestD = nil, range
+	for _, m in CollectionService:GetTagged("Cadaver") do
+		if m:IsA("Model") and m.PrimaryPart and (m:GetAttribute("Carne") :: number? or 0) > 0 then
+			local d = ((m.PrimaryPart.Position - pos) * Vector3.new(1, 0, 1)).Magnitude
+			if d < bestD then
+				best, bestD = m, d
+			end
+		end
+	end
+	return best
+end
+
+-- Come de un cadáver: le saca carne (cuando se termina, desaparece). Devuelve cuánto comió.
+function CreatureCombat.eatCorpse(corpse: Model, amount: number): number
+	local meat = corpse:GetAttribute("Carne") :: number? or 0
+	local took = math.min(meat, amount)
+	meat -= took
+	corpse:SetAttribute("Carne", meat)
+	if meat <= 0 then
+		corpse:Destroy()
+	end
+	return took
+end
+
+function CreatureCombat.feed(model: Model, amount: number)
+	local food = model:GetAttribute("Hambre") :: number?
+	if food then
+		model:SetAttribute("Hambre", math.min(1, food + amount))
+	end
 end
 
 -- Pone la animación (atributos) y programa el impacto. Devuelve la duración o nil si no aplica.
@@ -130,9 +243,25 @@ function CreatureCombat.attack(attacker: Model, kind: string, attackerName: stri
 	attacker:SetAttribute("Accion", kind)
 	attacker:SetAttribute("AccionId", (attacker:GetAttribute("AccionId") :: number? or 0) + 1)
 	local id = attacker:GetAttribute("AccionId")
+	-- Velocidad durante la carga del golpe (sirve para jugadores con física y para la IA anclada).
+	local root = attacker.PrimaryPart
+	local p0 = root and root.Position
 	task.delay(hitAt, function()
 		if attacker:GetAttribute("AccionId") == id then
-			CreatureCombat.resolve(attacker, kind, attackerName)
+			local runK = 0
+			local stats = SpeciesStats.get(attacker:GetAttribute("Species") :: string? or "")
+			local r = attacker.PrimaryPart
+			if stats and r and p0 then
+				local v = ((r.Position - p0) * Vector3.new(1, 0, 1)).Magnitude / hitAt
+				local k = SpeciesStats.speedScale(
+					attacker:GetAttribute("Age") :: number? or 1,
+					attacker:GetAttribute("Size") :: number?,
+					attacker:GetAttribute("Species") :: string?
+				)
+				local walk, sprint = stats.walk * k, stats.sprint * k
+				runK = math.clamp((v - walk) / math.max(sprint - walk, 0.1), 0, 1)
+			end
+			CreatureCombat.resolve(attacker, kind, attackerName, runK)
 		end
 	end)
 	task.delay(total, function()

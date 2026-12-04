@@ -380,3 +380,70 @@ Errores que ya se resolvieron y no hay que reintroducir:
   al girar; si tocan el piso se levantan; sentada, la primera compensa la inclinación del anca.
 - Hermitaño: hombros en x 2.9 y todo el brazo girado 20° hacia adelante alrededor del hombro (en
   `creatures.py`, `fwd20` rota cada dirección del `limb`).
+
+## 22. Correcciones 4 (03/12): IA por temperamento, ragdoll y rendimiento
+- **Temperamento** (`SpeciesStats.ai.style`): toda especie nueva elige uno. `Territorial` (defiende zona,
+  crías y familia: avisa encarando y después carga; las de cola dan cabezazo y giran para el coletazo),
+  `Jauria` (caza en manada: acecho agazapada → ráfaga → repliegue → rodeo con amagues de a una → ráfaga),
+  `Enterrador` (se entierra ante el peligro y sale tras ~7 s sin peligro; descansar es quedarse quieto, NO
+  enterrarse: si no, entra y sale todo el tiempo) y `Manso` (devuelve un golpe y la manada escapa junta).
+- **Golpes**: `CreatureCombat.reaches` mide contra la caja del rival (punto más cercano), no contra su
+  centro. La IA usa la misma función para decidir si ya está a tiro: si mide distinto que el combate, la IA
+  tira golpes que no pegan o no tira nunca (pasaba con criaturas grandes).
+- **Ragdoll** (`server/Creatures/Ragdoll.luau`): se aflojan por nombre `Leg*`, `Foot*`, `Neck<n>`, `Head`,
+  `HeadBack`, `Tail<n>`, `Chest`, `Spine`, `Claw[AB][LR]`; el resto queda soldado. Una especie nueva con esos
+  nombres ya tiene ragdoll. A los 4.5 s se ancla todo (el cadáver no cuesta física).
+- **Rendimiento**: las piezas de menos de 0.9 studs no proyectan sombra; ninguna pieza tiene CanTouch ni
+  CanQuery. El cliente anima por distancia (cada 1/2/4/8 cuadros, fuera de pantalla cada 12) y lejos (130+)
+  saca las texturas. El servidor mueve las Root con un solo `BulkMoveTo`, no escribe la CFrame si está quieta
+  y no pone atributos por cuadro (cada atributo que cambia viaja a todos los clientes).
+- **Comer y beber**: la cabeza se baja hasta tocar el pasto o el agua midiendo cuánto falta (`eatDip`), no
+  con un ángulo fijo: cada especie tiene otro cuello.
+
+## 23. Aprendido con la especie 5 (Picón, 03/12)
+- **Parada en idle y en cuatro al caminar** (`SpeciesStats.idleUpright`): el animador sostiene la pose de
+  "encabritarse" (`self.rear`) con un resorte cuando está quieta, sin acción, sin comer ni descansar; el cuerpo
+  se levanta 0.7 rad por unidad (las demás 0.42), los brazos van abajo-adelante y la cola compensa para no
+  clavarse en el piso. No hace falta otra animación.
+- **Nado** (`shared/Creatures/Swim.luau`): cada máquina decide sola con el terreno (rayo de agua + rayo de
+  fondo), con histéresis por modelo: no se replica nada. El jugador nada subiendo la `HipHeight` (el Humanoid
+  sigue "parado" en el fondo, `HipBase` guarda la de tierra); la IA pone la Root a la altura de flote; el
+  animador pone la pose. Necesita los atributos `AlturaCuerpo`/`AltoCuerpo` (los pone CreatureBuilder y los
+  actualiza CreatureBody.regrow al crecer). Estilos: `Cocodrilo` (patas pegadas, serpentea, espalda y media
+  cabeza afuera) y `Remo` (patalea, medio cuerpo hundido, cabeza afuera). Sin `swim` camina por el fondo.
+- La altura de la cabeza nadando se mide (como `eatDip`): el cuello sube/baja hasta dejar la cabeza a la
+  altura justa del agua. Con un ángulo fijo cada especie quedaba distinta.
+- **Picazo** (mordida de costado): `ActionOut.headRoll` gira la cabeza sobre su eje y `ActionOut.jaw` abre la
+  mandíbula (pieza `Jaw` colgando de la cabeza con pivote atrás). Ojos con párpados (`Eye*`/`Lid*`): el
+  animador alterna la transparencia al dormir (también flotando) o morir.
+- **Pieza que apunta hacia atrás** (cresta): rotación X positiva baja la punta. Usar negativa para levantarla.
+- **Zoo sin cercos**: la IA de las que no nadan elige destinos lejos del agua honda (`openSpot` con
+  `Swim.probe`); las de agua (`ai.water`) pasean por el lago (Bebedero con atributo `Lago`).
+- En el sandbox de la nube no se puede correr `luau-analyze` ni procesos en segundo plano en la PC de Lucas
+  (modo automático): el servidor http para subir texturas lo arranca Lucas.
+- **Correcciones de Picón (03/12 noche)**: (1) pararse/encabritarse gira el cuerpo sobre las caderas
+  traseras (`backHip`), no sobre el centro: si no, las caderas se corren y los pies "caminan" en el lugar;
+  las traseras descuentan ese giro (`rearPitch`) para quedar verticales. (2) Pies sin metatarso ruedan
+  (despegan con la punta, entran de talón): con el pie siempre plano parecen placas. (3) Delanteras
+  recogidas al echarse (`lieTuck`): el pie se queda en el piso y se corre bajo el hombro mientras baja el
+  pecho; la pose exacta recién al final (antes se doblaban en el aire, tiesas). (4) Nadando la cabeza se
+  nivela midiendo hocico vs. cabeza. (5) La profundidad de salida del agua = la de entrada (histéresis mínima).
+- **Correcciones de Picón (04/12)**: (1) el pie aparte (`leg.foot`) también descuenta `rearPitch`: si no,
+  queda paralelo al cuerpo inclinado y con la punta clavada en el piso. (2) La mirada del jugador
+  (`atan2` del giro de la cámara) salta de +180° a -180° con la cámara atrás: mantener el lado anterior
+  cuando |giro| > 2.3 (en el animador y en el atributo `Mirar` del cliente), si no la cabeza tiembla de un
+  lado al otro. (3) Echada/dormida en el agua: `floatRest` (0,5 / 1) baja la cabeza al ras del agua, no
+  sigue la cámara y, dormida, casi no se mece ni patalea. (4) Pestañeo: el párpado tapa el ojo 0,15 s cada
+  3-6 s. (5) El zoo tiene una sola agua (el lago del centro); `waterSpot` mide la distancia a la orilla,
+  no al centro. (6) El ajuste de altura de la cabeza nadando (`swimNeck`) va sólo a los tramos del cuello: repartido
+  con la cabeza (que se nivela aparte) no alcanzaba y Picón nadaba con la cabeza 3 studs arriba del agua.
+- **Correcciones de Picón (04/12, 2)**: (1) Delanteras como brazos (espinosaurio): `armElbow` en
+  SpeciesStats invierte la IK (`legIK` devuelve -cadera, -rodilla) y el codo queda atrás; echada, el
+  antebrazo apoya adelante (esfinge). (2) Nunca `sin(t * frecuencia)` con una frecuencia que cambia: con `t`
+  grande la fase salta y la criatura tiembla; acumular la fase (`bobPh += dt * f`). (3) Nadando, la rigidez
+  de correr de la cola no se suma a la del nado (la levantaba del agua). (4) Nadando sin pico (Vigía,
+  Musgo), la cabeza vuelve a su inclinación de pie (`restHeadPitch`), si no miraba hacia abajo.
+- **Mano de brazo (Picón, 04/12)**: la mano (`Paw`) de las patas `armElbow` usa la lógica del pie aparte
+  (`leg.foot`): plana y rodando al caminar, colgando del antebrazo parada en dos patas. Con la mano fija al
+  antebrazo, los dedos largos se clavaban en el piso o apuntaban arriba al caminar. Cambiar piezas del
+  modelo cambia el atlas: hay que volver a subirlo (si no, las texturas se ven mezcladas).

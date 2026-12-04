@@ -7,7 +7,7 @@ return {
 	-- Atlas de cada especie (tools/creatures.py).
 	Atlas = {
 		Cuadrupedo = "rbxassetid://100673216757102",
-		Musgo = "rbxassetid://97383471487994",
+		Musgo = "rbxassetid://115470799610198",
 		HuevoMusgo = "rbxassetid://86779088667442",
 		Grieta = "rbxassetid://108632216192330",
 		HuevoGrieta = "rbxassetid://105701807455976",
@@ -15,6 +15,8 @@ return {
 		HuevoHermitano = "rbxassetid://106685732893710",
 		Vigia = "rbxassetid://105752486948592",
 		HuevoVigia = "rbxassetid://138031209966499",
+		Picon = "rbxassetid://94077468455842", -- atlas con pico oscuro y torso largo
+		HuevoPicon = "rbxassetid://80878897623521",
 	},
 	-- 16 px por tile; 4 studs por tile = 4 px por stud, la misma escala en todas las piezas.
 	STUDS_PER_TILE = 4,

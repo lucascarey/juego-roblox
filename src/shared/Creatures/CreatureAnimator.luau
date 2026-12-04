@@ -20,6 +20,7 @@
 
 local Players = game:GetService("Players")
 local SpeciesStats = require(script.Parent.SpeciesStats)
+local Swim = require(script.Parent.Swim)
 local RunService = game:GetService("RunService")
 
 local CreatureAnimator = {}
@@ -50,6 +51,7 @@ type Chain = {
 	fix: { number }?, -- cola acostada: corrección por bloque hasta tocar el suelo
 	phase: number?, -- púas: desfase del tambaleo propio de cada una
 	rest0: { number }, -- caída de reposo de cada articulación (del modelo), para enderezar la cola al correr
+	restYaw0: { number }, -- giro de costado de reposo (la punta enroscada de Grieta), ídem
 }
 type Leg = {
 	upper: Motor6D,
@@ -82,14 +84,23 @@ type Leg = {
 	settleTo: Vector3?,
 	settleT0: number?,
 	stPlant: Vector3?, -- caminando: dónde apoyó el pie en este paso (queda fijo en el mundo hasta que despega)
+	lieTuckHip: number?, -- acostada con las delanteras recogidas bajo el pecho (Vigía): giros desde el reposo
+	lieTuckKnee: number?,
+	elbow: boolean?, -- brazo: el codo dobla hacia atrás (la IK resuelve el triángulo para el otro lado)
 	sitFrom: Vector3?, -- sentándose: dónde estaba el pie al empezar
 	stW: Spring?,
 }
 
 -- Los rayos al suelo ignoran a todas las criaturas.
 local groundParams = RaycastParams.new()
+groundParams.IgnoreWater = true -- el agua no es piso: las patas pisan el fondo
 groundParams.FilterType = Enum.RaycastFilterType.Exclude
 local ignored: { Instance } = {}
+-- Superficie del agua (para que la cabeza llegue justo al agua al beber).
+local waterParams = RaycastParams.new()
+waterParams.IgnoreWater = false
+waterParams.FilterType = Enum.RaycastFilterType.Include
+waterParams.FilterDescendantsInstances = { workspace.Terrain }
 
 local function newSpring(): Spring
 	return { x = 0, v = 0 }
@@ -136,11 +147,12 @@ local function newChain(motors: { Motor6D }, kind: string, freqs: { number }, da
 		r[i] = dist + len * 0.5
 		dist += len
 	end
-	local a, b, freq, rest0 = {}, {}, {}, {}
+	local a, b, freq, rest0, restYaw0 = {}, {}, {}, {}, {}
 	for i, m in motors do
 		a[i], b[i] = newSpring(), newSpring()
 		freq[i] = freqs[math.min(i, #freqs)]
-		rest0[i] = (m.C0:ToEulerAnglesXYZ())
+		local rx, ry = m.C0:ToEulerAnglesXYZ()
+		rest0[i], restYaw0[i] = rx, ry
 	end
 	return {
 		motors = motors,
@@ -153,6 +165,7 @@ local function newChain(motors: { Motor6D }, kind: string, freqs: { number }, da
 		damp = damp,
 		prev = base.CFrame,
 		rest0 = rest0,
+		restYaw0 = restYaw0,
 	}
 end
 
@@ -172,8 +185,17 @@ function CreatureAnimator.new(model: Model)
 		end
 	end
 	self.spine = if m.Chest and m.Chest ~= self.body then m.Chest else nil
+	-- Inclinación de fábrica del pecho respecto del anca (Picón: -16°): nadando se endereza.
+	self.chestRestX = 0
+	if self.spine then
+		local rx = (self.spine.C0 * self.spine.C1:Inverse()):ToEulerAnglesXYZ()
+		self.chestRestX = -rx
+	end
 	-- Bípeda: tiene patas traseras pero no delanteras (camina, corre y excava distinto).
 	self.biped = m.LegBUL ~= nil and m.LegFUL == nil
+	-- Brazos (Picón, como un espinosaurio): las delanteras doblan el codo hacia atrás, al revés que una pata.
+	local armStats = SpeciesStats.get(model:GetAttribute("Species") :: string? or "")
+	local armElbow = armStats ~= nil and armStats.armElbow == true
 
 	-- Pose de reposo armada desde las articulaciones (las posiciones vivas pueden no estar resueltas
 	-- todavía cuando la criatura recién llega por streaming).
@@ -255,6 +277,12 @@ function CreatureAnimator.new(model: Model)
 				local lieThigh = if self.biped
 					then math.rad(45)
 					else math.max(math.rad(45), math.acos(math.clamp((hipLie - 0.4) / aFem, -1, 1)))
+				-- Delanteras recogidas bajo el pecho (como una vaca o un ciervo echado): el antebrazo baja
+				-- adelante hasta que la rodilla toca el piso y la caña se dobla hacia atrás, plana debajo del
+				-- pecho. El ángulo sale de la altura del hombro acostada: igual en la cría y en la adulta.
+				local lowerLen = if lowerPart then lowerPart.Size.Y else aFem
+				local tuckThigh = math.max(math.rad(35), math.acos(math.clamp((hipLie - 0.3) / aFem, -1, 1)))
+				local tuckKnee = -(math.pi - math.rad(12)) + (if lowerLen > aFem then 0.15 else 0)
 				table.insert(legs, {
 					upper = upper,
 					lower = lower,
@@ -269,7 +297,19 @@ function CreatureAnimator.new(model: Model)
 					plantW = newSpring(),
 					wasStance = true,
 					lastStep = 0,
-					foot = m["Foot" .. side],
+					-- El pie aparte es de la pata cuya caña lo sostiene (con 4 patas, la delantera no tiene "Foot").
+					-- Brazo (Picón): la mano con los dedos largos también se mantiene plana al caminar.
+					foot = if m["Foot" .. side]
+							and lowerPart
+							and m["Foot" .. side].Part0 == lowerPart
+						then m["Foot" .. side]
+						elseif
+							fb == "F"
+							and armElbow
+							and m["Paw" .. side]
+							and m["Paw" .. side].Part0 == lowerPart
+						then m["Paw" .. side]
+						else nil,
 					meta = meta,
 					metaPart = metaPart,
 					aFem = aFem,
@@ -280,12 +320,20 @@ function CreatureAnimator.new(model: Model)
 					-- Con el muslo girado en el C0 (pantógrafo: Grieta, Vigía) el tobillo no está sobre el -Y de la
 					-- articulación: apuntar ese eje al pie dejaba el pie 20-35° atrás (2.9 studs en la Vigía).
 					restDir = (p0 * upper.C0):VectorToObjectSpace(ankle - hip).Unit,
+					-- Brazo: echada, el brazo va hacia atrás y el antebrazo apoyado adelante (como una esfinge).
+					lieTuckHip = if fb == "F" then (if armElbow then -tuckThigh else tuckThigh) - upA else nil,
+					lieTuckKnee = if fb == "F" then (if armElbow then -tuckKnee else tuckKnee) - (lowA - upA) else nil,
+					elbow = fb == "F" and armElbow,
 				})
 				hipY = math.max(hipY, hip.Y)
 			end
 		end
 	end
 	self.legs = legs
+	-- Inclinación de la cabeza en reposo (de pie): nadando se mantiene así (Vigía y Musgo nadaban mirando
+	-- hacia abajo, Lucas 2026-12-04).
+	local headRest = m.Head and rest[m.Head.Part1 :: BasePart]
+	self.restHeadPitch = if headRest then math.asin(math.clamp(headRest.LookVector.Y, -1, 1)) else 0
 	self.legLen = math.max(0.5, hipY - lowest)
 	-- Altura del vientre (base de la pieza donde nacen las patas): si la cadera está metida arriba en el
 	-- torso, al acostarse baja el vientre hasta las patas plegadas, no la cadera.
@@ -297,6 +345,17 @@ function CreatureAnimator.new(model: Model)
 		hipCenter += leg.hip / #legs
 	end
 	self.hipCenter = Vector3.new(hipCenter.X, lowest, hipCenter.Z) -- punto de giro al inclinarse
+	-- Caderas traseras: al pararse en dos patas (Picón) o encabritarse para el pisotón el cuerpo gira alrededor
+	-- de ellas, así los pies de atrás quedan fijos en el piso (girando sobre el centro, las caderas se iban
+	-- atrás y los pies "caminaban" en el lugar).
+	local backHip, nb = Vector3.zero, 0
+	for _, leg in legs do
+		if not leg.front then
+			backHip += leg.hip
+			nb += 1
+		end
+	end
+	self.backHip = if nb > 0 then backHip / nb else self.hipCenter
 	self.ground = { dy = newSpring(), pitch = newSpring(), roll = newSpring() }
 	table.insert(ignored, model)
 	groundParams.FilterDescendantsInstances = ignored
@@ -455,6 +514,30 @@ function CreatureAnimator.new(model: Model)
 	-- Sentada como un caballo (foto de Lucas): delanteras estiradas e inclinadas hacia adelante, ancas abajo
 	-- sobre las traseras plegadas, cuerpo levantado adelante. Se calcula una vez desde el reposo.
 	local stats = SpeciesStats.get(model:GetAttribute("Species") :: string? or "")
+	self.lieTuck = stats ~= nil and stats.lieTuck == true
+	-- Picón: quieta se para en las traseras (con el cuerpo levantado y los brazos doblados); camina en cuatro.
+	self.uprightSp = stats ~= nil and stats.idleUpright == true
+	self.upright = newSpring()
+	-- Nado (Swim.luau): perfil de la especie y estado.
+	self.swimProf = Swim.profile(model)
+	self.croc = self.swimProf ~= nil and self.swimProf.style == "Cocodrilo"
+	self.swimW = newSpring()
+	self.swimPhase = 0
+	self.swimNeck = 0
+	self.surfaceY = nil :: number?
+	-- Ojos y párpados (Picón): dormida cierra los ojos (también flotando).
+	self.eyes, self.lids = {}, {}
+	for _, side in { "L", "R" } do
+		local e, l = model:FindFirstChild("Eye" .. side), model:FindFirstChild("Lid" .. side)
+		if e and e:IsA("BasePart") then
+			table.insert(self.eyes, e)
+		end
+		if l and l:IsA("BasePart") then
+			l.Transparency = 1
+			table.insert(self.lids, l)
+		end
+	end
+	self.eyesClosed = false
 	if stats and stats.restPose == "Sentada" and self.body then
 		local bodyPart = self.body.Part1 :: BasePart
 		local origin = rest[bodyPart].Position
@@ -494,7 +577,11 @@ end
 local function legIK(leg: Leg, d: number): (number, number)
 	local a, b = leg.a, leg.b
 	d = math.clamp(d, math.abs(a - b) + 0.05, a + b)
-	return hipAngle(a, b, d) - hipAngle(a, b, leg.D0), kneeAngle(a, b, d) - kneeAngle(a, b, leg.D0)
+	local h, k = hipAngle(a, b, d) - hipAngle(a, b, leg.D0), kneeAngle(a, b, d) - kneeAngle(a, b, leg.D0)
+	if leg.elbow then
+		return -h, -k -- brazo: el codo queda atrás
+	end
+	return h, k
 end
 
 -- Avisa un momento de la animación (sonidos y partículas los pone el cliente).
@@ -575,6 +662,10 @@ function CreatureAnimator:_locomotion(dt: number)
 	local ageK = math.clamp(model:GetAttribute("Age") :: number? or 1, 0, 1)
 	amp *= lerp(lerp(0.9, 1, ageK), lerp(0.6, 1, ageK), gallop) -- caminando casi la zancada adulta
 	local duty = lerp(lerp(0.66, 0.5, trot), 0.36, gallop)
+	-- Zancada propia de la especie al correr (la cadencia baja sola: el avance por ciclo sale de amp).
+	if stats and stats.runStride then
+		amp *= lerp(1, stats.runStride, math.max(trot, gallop))
+	end
 	-- Cuadrúpedas: menos vaivén adelante-atrás y más flexión de las articulaciones (pedido de Lucas: las
 	-- traseras se iban muy atrás). La cadencia sale de la zancada, así que no patina.
 	if not self.biped then
@@ -607,7 +698,7 @@ function CreatureAnimator:_locomotion(dt: number)
 		if leg.lower and e > 0.01 then
 			ikHip, ikKnee = legIK(leg, leg.D0 - e)
 		end
-		local tilt = self.ground.pitch.x + (if leg.front then self.lastChestPitch or 0 else 0)
+		local tilt = self.ground.pitch.x + (if leg.front then self.lastChestPitch or 0 else self.rearPitch or 0)
 		-- La rodilla dobla hacia atrás en el vuelo; un poco más en las traseras.
 		local hipA = hip + ikHip
 		-- Bípeda: la pata se recoge bien en el vuelo (rodilla más doblada).
@@ -622,9 +713,27 @@ function CreatureAnimator:_locomotion(dt: number)
 		local pose = self.pose
 		-- Acostado: delanteras estiradas hacia adelante, traseras plegadas debajo.
 		local lie = if leg.front then pose.front else pose.back
+		local tuck = leg.front and self.lieTuck and leg.lieTuckHip
 		if lie > 0 then
-			hipA = lerp(hipA, if leg.front then 1.45 elseif leg.meta then leg.lieHip else 1.3, lie)
-			kneeA = lerp(kneeA, if leg.front then 0 elseif leg.meta then leg.lieKnee else -2.6, lie)
+			-- Primera mitad: el cuerpo baja con los pies apoyados (la IK de pie fijo dobla las patas, sin patinar);
+			-- recién después pliega la pata a su pose de acostada.
+			-- Las que se echan con las delanteras recogidas (Vigía, Picón) las flexionan con el pie apoyado
+			-- mientras baja el pecho (ver tuckFrom) y recién al final se acomodan a la pose exacta.
+			local fold = if tuck
+				then smooth(math.clamp((lie - 0.85) / 0.15, 0, 1))
+				else smooth(math.clamp((lie - 0.35) / 0.65, 0, 1))
+			local hL = if tuck
+				then leg.lieTuckHip :: number
+				elseif leg.front then 1.45
+				elseif leg.meta then leg.lieHip
+				else 1.3
+			local kL = if tuck
+				then leg.lieTuckKnee :: number
+				elseif leg.front then 0
+				elseif leg.meta then leg.lieKnee
+				else -2.6
+			hipA = lerp(hipA, hL, fold)
+			kneeA = lerp(kneeA, kL, fold)
 		end
 		-- Excavar: la delantera derecha rasca el suelo hacia atrás; la otra delantera y las traseras
 		-- se afirman flexionadas.
@@ -671,11 +780,70 @@ function CreatureAnimator:_locomotion(dt: number)
 		local digger = dig > 0.01 and leg.front and not leg.left
 		-- Pisotón: se para en las traseras con las delanteras recogidas y después las baja de golpe.
 		local rear = if leg.front then self.rear or 0 else 0
+		local armRoll = 0 -- Picón parada: codo apenas hacia afuera (el antebrazo vuelve hacia adentro)
 		if rear > 0.01 then
-			hipA = lerp(hipA, 0.9, rear)
-			kneeA = lerp(kneeA, -1.6, rear)
+			-- Parada en dos patas (Picón): brazo colgando apenas adelante y antebrazo doblado hacia adelante, como
+			-- en la planilla. Las demás (pisotón de la Vigía): delanteras recogidas hacia arriba.
+			local rk = math.min(rear, 1)
+			-- Picón parada: brazos de espinosaurio/T-rex (Lucas 2026-12-04), el brazo cuelga apenas hacia atrás
+			-- desde el hombro, el codo queda atrás y el antebrazo va hacia adelante y abajo con la mano colgando.
+			-- Postura natural, no dura (Lucas 2026-12-04): codos apenas afuera, antebrazos hacia adentro, manos y
+			-- dedos caídos hacia adelante, y un vaivén lento con la respiración.
+			local sway = if self.uprightSp then math.sin(self.t * 1.3 + (if leg.left then 0 else 0.7)) * 0.04 else 0
+			hipA = lerp(hipA, if self.uprightSp then -0.95 + sway else 0.9, rk)
+			kneeA = lerp(kneeA, if self.uprightSp then 1.1 + sway else -1.6, rk)
+			if self.uprightSp then
+				-- Codos bien abiertos y antebrazos que vuelven hacia adentro (dibujo de Lucas 2026-12-04, de frente).
+				armRoll = 0.45 * rk * (if leg.left then 1 else -1)
+			end
 		end
-		local planted = move < 0.15 and air < 0.05 and lie < 0.05 and jc < 0.05 and not digger and rear < 0.05
+		-- Coz (patada de caballo): las traseras se recogen y patean hacia atrás. Corriendo, las delanteras siguen
+		-- con el galope y solo las traseras patean.
+		local kick = if leg.front then 0 else self.kick or 0
+		if kick > 0.01 then
+			hipA = lerp(hipA, self.kickHip or 0, kick)
+			kneeA = lerp(kneeA, self.kickKnee or 0, kick)
+		end
+		-- Salto con agarre (Grieta): en el vuelo las patas van adelante con las garras abiertas; agarrada, las
+		-- dos patas quedan clavadas adelante en la presa.
+		local pz = self.pounceW and self.pounceW.x or 0
+		if pz > 0.01 then
+			hipA = lerp(hipA, self.pounceHip.x, pz)
+			kneeA = lerp(kneeA, self.pounceKnee.x, pz)
+			kick = math.max(kick, pz) -- sin pies fijos al piso
+		end
+		-- Nadando (Swim): "Remo" patalea suave con las cuatro (pares diagonales, como un perro); "Cocodrilo"
+		-- (Picón) pega las patas al cuerpo, dobladas hacia atrás. No hay piso: nada de pies fijos.
+		local sw = self.swimW.x
+		if sw > 0.01 then
+			local sh, sk
+			if self.croc then
+				sh = (if leg.front then -1.25 else -1.4)
+					+ math.sin(self.swimPhase * TAU + (if leg.left then 0 else math.pi)) * 0.06
+				sk = if leg.front then -0.35 else -0.15
+			else
+				local ph = (self.swimPhase + (if leg.front == leg.left then 0.5 else 0)) * TAU
+				local amp = lerp(0.45, 0.18, self.swimIdle or 0) * (if self.eyesClosed then 0.25 else 1) -- quieta flotando patalea poco; dormida casi nada
+				sh = 0.25 + math.sin(ph) * amp
+				sk = -0.55 - math.max(0, math.sin(ph + 1.2)) * 0.6 * amp / 0.45
+			end
+			hipA = lerp(hipA, sh, sw)
+			kneeA = lerp(kneeA, sk, sw)
+			kick = math.max(kick, sw)
+		end
+		-- El pisotón, la coz, el salto con agarre y el nado cambian la cadera después de calcularla: recalcular.
+		hipX = hipA - tilt
+		-- Acostándose: los pies siguen fijos mientras el cuerpo baja (antes se soltaban y patinaban).
+		local lieFold = if tuck
+			then smooth(math.clamp((lie - 0.85) / 0.15, 0, 1))
+			else smooth(math.clamp((lie - 0.35) / 0.65, 0, 1))
+		local planted = move < 0.15
+			and air < 0.05
+			and lieFold < 0.98
+			and jc < 0.05
+			and not digger
+			and rear < 0.05
+			and kick < 0.05
 		step(leg.plantW, if planted then 1 else 0, 6, 1, dt)
 		if planted and not leg.plant and leg.lower then
 			-- Apoya en el suelo real: si se detuvo con el cuerpo todavía acomodándose a una pendiente, el pie
@@ -691,8 +859,8 @@ function CreatureAnimator:_locomotion(dt: number)
 				self.settling = nil
 			end
 		end
-		local pw = leg.plantW.x
-		local hipT = CFrame.Angles(hipX, 0, hipZ)
+		local pw = leg.plantW.x * (1 - lieFold) * (1 - kick)
+		local hipT = CFrame.Angles(hipX, 0, hipZ + armRoll)
 		local sitK = if self.sit then smooth(math.clamp(pose.sit.x, 0, 1)) else 0
 		if sitK > 0.01 and leg.plant and leg.lower then
 			-- Sentándose: el pie va de donde estaba a su lugar de sentada (delanteras adelante y estiradas,
@@ -711,14 +879,37 @@ function CreatureAnimator:_locomotion(dt: number)
 		elseif sitK <= 0.01 then
 			leg.sitFrom = nil
 		end
+		-- Echándose con las delanteras recogidas: el pie sigue en el piso y se corre hacia atrás bajo el
+		-- hombro a medida que baja el pecho (la pata se flexiona sin levantar la punta del suelo).
+		if tuck and lie > 0.01 and leg.plant and leg.lower then
+			leg.tuckFrom = leg.tuckFrom or leg.plant
+			local from = leg.tuckFrom :: Vector3
+			local hipW = ((leg.upper.Part0 :: BasePart).CFrame * leg.upper.C0).Position
+			local fwdW = (cf.LookVector * Vector3.new(1, 0, 1)).Unit
+			local lowerLen = (leg.lower.Part1 :: BasePart).Size.Y
+			local target = hipW - fwdW * (lowerLen * 0.6)
+			leg.plant = from:Lerp(Vector3.new(target.X, from.Y, target.Z), smooth(math.clamp(lie / 0.85, 0, 1)))
+		elseif lie <= 0.01 then
+			leg.tuckFrom = nil
+		end
 		if pw > 0.01 and leg.plant and leg.lower then
 			local hipCF = (leg.upper.Part0 :: BasePart).CFrame * leg.upper.C0
 			local p = hipCF:PointToObjectSpace(leg.plant :: Vector3)
 			-- Si el cuerpo giró tanto que el pie quedaría muy estirado, lo vuelve a apoyar bajo la cadera.
 			local D0 = leg.D0
-			if sitK < 0.01 and (Vector3.new(p.X, 0, p.Z).Magnitude > 0.45 * D0 or p.Y > -0.3 * D0) then
-				p = leg.restDir * D0
-				leg.plant = hipCF:PointToWorldSpace(p)
+			-- Se mide contra el lugar del pie en reposo y en el mundo: con el muslo girado en el C0 (pantógrafo de
+			-- Grieta y la Vigía) el pie en reposo ya está lejos del eje -Y de la articulación, y medirlo en ese
+			-- marco lo "re-apoyaba" en cada cuadro: el pie seguía a la cadera, la pata no doblaba y al agacharse,
+			-- excavar o morder los pies se hundían o patinaban.
+			-- Parada en dos patas: el lugar de reposo del pie se mide sin el giro del cuerpo sobre las caderas
+			-- (girado, el "reposo" quedaba adelante y arriba y el pie se re-apoyaba en el aire a cada rato).
+			local hipLevel = if leg.front then hipCF else hipCF * CFrame.Angles(-(self.rearPitch or 0), 0, 0)
+			local restFoot = hipLevel:PointToWorldSpace(leg.restDir * D0)
+			local drift = ((leg.plant :: Vector3) - restFoot) * Vector3.new(1, 0, 1)
+			local height = hipCF.Position.Y - (leg.plant :: Vector3).Y
+			if sitK < 0.01 and lie < 0.02 and (drift.Magnitude > 0.45 * D0 or height < 0.3 * D0) then
+				leg.plant = restFoot
+				p = hipCF:PointToObjectSpace(restFoot)
 			end
 			-- Se frenó a mitad de paso: al rato acomoda de a un pie los que quedaron lejos de la cadera, con un
 			-- paso corto (con patas largas se veía congelada con las patas abiertas).
@@ -736,6 +927,7 @@ function CreatureAnimator:_locomotion(dt: number)
 			elseif
 				not self.settling
 				and sitK < 0.01
+				and lie < 0.02
 				and pw > 0.95
 				and not self.action.name
 				and (((leg.plant :: Vector3) - hipCF.Position) * Vector3.new(1, 0, 1)).Magnitude > 0.15 * D0
@@ -770,6 +962,7 @@ function CreatureAnimator:_locomotion(dt: number)
 			and jc < 0.05
 			and dig < 0.01
 			and rear < 0.05
+			and kick < 0.05
 			and leg.lower ~= nil
 		if walkPin and not leg.stPlant then
 			local fp = footOf(leg)
@@ -786,7 +979,9 @@ function CreatureAnimator:_locomotion(dt: number)
 		if leg.stPlant and stW.x > 0.01 then
 			local hipCF = advance * (leg.upper.Part0 :: BasePart).CFrame * leg.upper.C0
 			local p = hipCF:PointToObjectSpace(leg.stPlant :: Vector3)
-			if Vector3.new(p.X, 0, p.Z).Magnitude > 0.8 * leg.D0 or p.Magnitude > leg.a + leg.b then
+			local restFoot = hipCF:PointToWorldSpace(leg.restDir * leg.D0)
+			local drift = ((leg.stPlant :: Vector3) - restFoot) * Vector3.new(1, 0, 1)
+			if drift.Magnitude > 0.8 * leg.D0 or p.Magnitude > leg.a + leg.b then
 				leg.stPlant = nil -- quedó demasiado lejos (un tirón de la IA): suelta y sigue con la pose del paso
 			else
 				local toFoot = p.Unit
@@ -801,7 +996,7 @@ function CreatureAnimator:_locomotion(dt: number)
 		end
 		leg.upper.Transform = hipT
 		if leg.lower then
-			leg.lower.Transform = CFrame.Angles(kneeA, 0, 0)
+			leg.lower.Transform = CFrame.Angles(kneeA, 0, -2.1 * armRoll)
 			-- Metatarso paralelo al muslo (deshace el giro de la rodilla). En el vuelo el tobillo se cierra
 			-- (el talón sube y el pie se recoge) y los dedos cuelgan: así se ven las tres articulaciones.
 			local metaA = 0
@@ -813,7 +1008,50 @@ function CreatureAnimator:_locomotion(dt: number)
 			if leg.foot then
 				local hx = hipT:ToEulerAnglesXYZ()
 				local curl = if leg.meta then -1.3 * swingK * (1 - lie) else 0
-				leg.foot.Transform = CFrame.Angles(-(hx + kneeA + metaA) * (1 - 0.6 * self.pose.air.x) + curl, 0, 0)
+				if not leg.meta and move > 0.05 then
+					-- Pie que rueda (Lucas 2026-12-03, como Grieta): al final del apoyo levanta el talón y despega con
+					-- la punta, en el vuelo la punta cuelga y antes de apoyar sube un poco (entra de talón).
+					local roll
+					if u < duty then
+						roll = -0.6 * smooth(math.clamp((u / duty - 0.7) / 0.3, 0, 1))
+					else
+						local k = (u - duty) / (1 - duty)
+						roll = -0.75 * (1 - smooth(math.clamp(k / 0.6, 0, 1)))
+							+ 0.3 * math.sin(math.pi * math.clamp((k - 0.55) / 0.45, 0, 1))
+					end
+					curl = roll * move * (1 - leg.plantW.x)
+				end
+				-- Nadando el pie sigue a la pata (no hay piso donde apoyarlo plano); el cocodrilo lo estira con la
+				-- punta hacia atrás, pegado.
+				-- Parada en dos patas el cuerpo se inclina (rearPitch): el pie lo descuenta para quedar plano en el
+				-- piso (Lucas 2026-12-04: quedaba con la punta clavada en el pasto).
+				local level = -(if leg.front then self.lastChestPitch or 0 else self.rearPitch or 0)
+				-- Mano: parada en dos patas cuelga del antebrazo (brazos de T-rex), no se aplana.
+				local flat = if leg.front then 1 - math.min(rear, 1) else 1
+				local droop = if leg.elbow then -0.75 * math.min(rear, 1) else 0 -- mano caída hacia adelante
+				if leg.elbow then
+					local side = if leg.left then "L" else "R"
+					for j = 1, 3 do
+						local f = self.m["PawFinger" .. j .. side]
+						if f then
+							f.Transform = CFrame.Angles(-0.4 * math.min(rear, 1), 0, 0) -- dedos relajados, caídos
+						end
+					end
+				end
+				leg.foot.Transform = CFrame.Angles(
+					(-(hx + kneeA + metaA) * (1 - 0.6 * self.pose.air.x) + curl + level) * (1 - sw) * flat
+						+ droop
+						+ (if self.croc then -1.5 * sw else 0),
+					0,
+					0
+				)
+			end
+		end
+		-- Mano (Picón): nadando como cocodrilo también va con la punta hacia atrás.
+		if leg.front and self.croc and not leg.foot then
+			local paw = self.m["Paw" .. (if leg.left then "L" else "R")]
+			if paw then
+				paw.Transform = CFrame.Angles(-1.5 * sw, 0, 0)
 			end
 		end
 		local stance = u < duty
@@ -866,6 +1104,15 @@ function CreatureAnimator:_posture(dt: number)
 	local posture = model:GetAttribute("Postura")
 	local sleeping = posture == "Durmiendo"
 	local lying = sleeping or posture == "Acostado"
+	self.eyesClosed = sleeping or model:GetAttribute("Muerta") == true
+	-- En el agua no se acuesta: flota quieta con la cabeza al ras del agua; dormida además cierra los ojos y
+	-- casi no se mueve (Lucas 2026-12-04). floatRest: 0 = nada, 0.5 = echada, 1 = dormida.
+	local floatT = 0
+	if self.swimW.x > 0.5 then
+		floatT = if sleeping then 1 elseif lying then 0.5 else 0
+		sleeping, lying = false, false
+	end
+	self.floatRest = (self.floatRest or 0) + (floatT - (self.floatRest or 0)) * math.min(1, 1.5 * dt)
 	-- Dormido: primero se despierta (lento) y recién después se levanta.
 	step(p.sleep, if sleeping then 1 else 0, if sleeping then 0.22 else 0.3, 1, dt)
 	step(p.rest, if lying or p.sleep.x > 0.35 then 1 else 0, 0.38, 1, dt)
@@ -886,6 +1133,19 @@ end
 function CreatureAnimator:_ground(dt: number)
 	local legs = self.legs :: { Leg }
 	if #legs < 2 then
+		return
+	end
+	if self.swimW.x > 0.5 then
+		-- Nadando: sin piso. El cuerpo flota derecho (la altura la pone la física o la IA).
+		local p = self.pose
+		step(p.air, 0, 4, 1, dt)
+		p.wasAir = false
+		step(self.ground.dy, 0, 4, 1, dt)
+		step(self.ground.pitch, 0, 4, 1, dt)
+		step(self.ground.roll, 0, 4, 1, dt)
+		for _, leg in legs do
+			step(leg.shorten, 0, 4, 1, dt)
+		end
 		return
 	end
 	local cf = self.vis2 :: CFrame
@@ -981,6 +1241,11 @@ function CreatureAnimator:_lookAround(dt: number, move: number)
 		if owner == LOCAL_ID and cam then
 			local dir = (self.vis2 :: CFrame):VectorToObjectSpace(cam.CFrame.LookVector)
 			yawT = math.atan2(-dir.X, -dir.Z)
+			-- Cámara casi atrás: el ángulo salta de +180° a -180°. Se queda del lado que venía (Lucas
+			-- 2026-12-04: la cabeza miraba de un lado al otro súper rápido).
+			if math.abs(yawT) > 2.3 and look.tyaw ~= 0 then
+				yawT = math.abs(yawT) * math.sign(look.tyaw)
+			end
 			pitchT = math.asin(math.clamp(dir.Y, -1, 1)) + 0.25 -- la cámara mira un poco hacia abajo
 		else
 			local m = (self.model :: Model):GetAttribute("Mirar")
@@ -990,11 +1255,20 @@ function CreatureAnimator:_lookAround(dt: number, move: number)
 		end
 		-- Excavando, acostada o atacando no sigue la cámara: la cabeza va derecha al frente del cuerpo
 		-- (si no, excavaba mirando hacia cualquier lado).
-		local busy = self.pose.dig.x > 0.01 or self.pose.rest.x > 0.05 or self.action.name ~= nil
+		-- Los ataques de frente (mordisco, cabezazo, mazazo) sí siguen a la cámara: pegan hacia donde mira
+		-- la cabeza (pedido de Lucas 2026-12-02). El combate usa el mismo giro (atributo Mirar).
+		local act = self.action.name
+		local aimed = act == "Mordisco" or act == "Cabezazo" or act == "Mazazo" or act == "Picazo"
+		local busy = self.pose.dig.x > 0.01
+			or self.pose.rest.x > 0.05
+			or (self.floatRest or 0) > 0.3
+			or (act ~= nil and not aimed)
 		look.tyaw = if busy then 0 else math.clamp(yawT, -1.3, 1.3)
-		look.tpitch = if busy then 0 else math.clamp(pitchT, -0.6, 0.5)
-		step(look.yaw, look.tyaw, 2, 1, dt)
-		step(look.pitch, look.tpitch, 2, 1, dt)
+		-- Picón es alta: el Picazo baja la cabeza bastante más si la cámara mira hacia abajo.
+		look.tpitch = if busy then 0 else math.clamp(pitchT, if act == "Picazo" then -1.2 else -0.6, 0.5)
+		local f = if act == "Picazo" then 4 else 2
+		step(look.yaw, look.tyaw, f, 1, dt)
+		step(look.pitch, look.tpitch, f, 1, dt)
 		return
 	end
 	look.next -= dt
@@ -1026,6 +1300,10 @@ function CreatureAnimator:_chains(dt: number)
 		local move = self.move.x
 		local damp = lerp(c.damp, if c.kind == "back" then 0.55 else 0.75, move)
 		local rest = self.pose.rest.x
+		-- Corriendo (cola de "back"): cuánto se pone dura. Se calcula una vez por cadena.
+		local runK = if c.kind == "back"
+			then math.max(self.gallop or 0, 0.6 * (self.trot or 0)) * (1 - rest) * (1 - self.whip)
+			else 0
 		local prevA, prevB = 0, 0
 		for i, motor in c.motors do
 			local a, b, r = c.a[i], c.b[i], c.r[i]
@@ -1048,7 +1326,10 @@ function CreatureAnimator:_chains(dt: number)
 				-- Durante el coletazo casi sin inercia: así barre siempre la misma zona, quieta o moviéndose.
 				local k = 1 - 0.8 * self.whip
 				a.x += (d.Y / r - rx) * k
-				b.x += (-d.X / r - ry) * k
+				-- Corriendo y girando, la inercia de costado se sumaba tramo a tramo y la cola quedaba estirada
+				-- hacia un lado y doblada (Lucas 2026-12-03, Grieta). Corriendo es una viga dura: casi sin
+				-- inercia de costado; el arco del giro lo pone la onda de abajo, repartido parejo.
+				b.x += (-d.X / r - ry) * k * (1 - 0.85 * runK)
 			end
 			-- Cada pieza tiende a alinearse con la anterior; la cola además ondula suave.
 			local pose = self.pose
@@ -1097,7 +1378,8 @@ function CreatureAnimator:_chains(dt: number)
 				elseif c.fix then
 					c.fix[i] = 0 -- de pie: sin corrección
 				end
-				wave += 0.75 * pose.sleep.x -- se enrosca al costado del cuerpo, hasta la cabeza
+				-- Se enrosca al costado del cuerpo, hasta la cabeza (Vigía no: dormida sólo baja la cabeza).
+				wave += if self.lieTuck then 0 else 0.75 * pose.sleep.x
 			elseif c.crin then
 				-- Corriendo, las colas de crin se estiran rectas hacia atrás (deshacen su curva de reposo), como la
 				-- cola de Grieta; con la inercia se iban hacia adelante (medido: 2.7 studs delante del anca).
@@ -1144,10 +1426,18 @@ function CreatureAnimator:_chains(dt: number)
 				-- Corriendo la cola se estira recta hacia atrás y se pone más dura (inercia), pero sigue
 				-- llegando con retraso: el peso se sigue notando.
 				-- Durante el coletazo no: la rigidez de correr le comía el giro y se veía chico en movimiento.
-				local run = math.max(self.gallop or 0, 0.6 * (self.trot or 0)) * (1 - rest) * (1 - self.whip)
+				-- Nadando no: ya queda horizontal por el nado y sumar las dos cosas levantaba la cola del agua
+				-- al nadar rápido (Lucas 2026-12-04).
+				local run = runK * (1 - self.swimW.x)
 				sag -= (c.rest0[i] + 0.015 * i) * run
 				wave *= 1 - 0.6 * run
+				-- La punta enroscada de costado (Grieta: 16° en los dos últimos tramos) también se endereza;
+				-- si no, corriendo quedaba la cola recta pero con la punta doblada hacia un lado.
+				wave -= c.restYaw0[i] * 0.9 * run
+				-- Girando corriendo sigue la curva del camino: un arco chico y parejo hacia adentro del giro.
+				wave -= math.clamp(self.yawRate.x, -2.5, 2.5) * 0.045 * run
 				freq *= 1 + 0.6 * run
+				limit = lerp(limit, 0.22, run) -- cada tramo se dobla poco respecto del anterior
 				-- Coletazo: se mueve la base y el resto sigue con retraso (efecto látigo), con la cola
 				-- derecha y horizontal (paralela al suelo): ahí es donde pega.
 				freq *= 1 + 2.2 * self.whip
@@ -1156,6 +1446,17 @@ function CreatureAnimator:_chains(dt: number)
 					wave += self.tailYaw
 					sag += self.tailPitch
 					limit = 1.4
+					-- Parada en dos patas el anca se inclina: la cola compensa y sale casi horizontal (planilla).
+					sag -= 0.6 * (self.rearAll or 0) * (if self.uprightSp then 1 else 0)
+				end
+				-- Nadando: la cola queda horizontal; Picón la ondula fuerte (serpentea como un cocodrilo), las
+				-- demás la aletean un poco.
+				local sw = self.swimW.x
+				if sw > 0.01 then
+					sag -= (c.rest0[i] + 0.015 * i) * sw
+					local amp = (if self.croc then 0.1 + 0.25 * (self.swimSpd or 0) else 0.1)
+						* (1 - 0.8 * math.clamp((self.floatRest or 0) * 2 - 1, 0, 1))
+					wave += math.sin(self.swimPhase * TAU - i * 0.9) * amp * sw
 				end
 			end
 			step(a, prevA + sag, freq, damp, dt)
@@ -1177,7 +1478,21 @@ function CreatureAnimator:_chains(dt: number)
 end
 
 -- Acciones que pide el servidor. Devuelve el peso de "comer" y los ángulos del coletazo.
-type ActionOut = { bodyYaw: number, neckYaw: number, neckPitch: number, lunge: number, petal: number?, rear: number }
+type ActionOut = {
+	bodyYaw: number,
+	neckYaw: number,
+	neckPitch: number,
+	lunge: number,
+	petal: number?,
+	rear: number,
+	kick: number, -- coz: peso de la pose de patada en las traseras
+	kickHip: number,
+	kickKnee: number,
+	kickPitch: number, -- coz: baja la nariz y levanta el anca
+	neckStretch: number, -- Picazo: el cuello se estira hacia adelante (tramos rectos, cabeza nivelada)
+	headRoll: number, -- Picazo: la cabeza se pone de costado
+	jaw: number, -- mandíbula: negativo = abierta
+}
 
 function CreatureAnimator:_action(dt: number): (number, ActionOut)
 	local a = self.action
@@ -1209,6 +1524,13 @@ function CreatureAnimator:_action(dt: number): (number, ActionOut)
 		elseif crossed(0.58) then
 			self:_emit("CabezaGolpe", head)
 		end
+	elseif name == "Coz" and crossed(0.36) then
+		for _, leg in self.legs :: { Leg } do
+			local fp = not leg.front and leg.left and footOf(leg)
+			if fp then
+				self:_emit("CabezaGolpe", fp, { dir = -(self.vis2 :: CFrame).LookVector })
+			end
+		end
 	elseif name == "Pisoton" and crossed(0.7) then
 		local sum, n = Vector3.zero, 0
 		for _, leg in self.legs :: { Leg } do
@@ -1220,7 +1542,7 @@ function CreatureAnimator:_action(dt: number): (number, ActionOut)
 		if n > 0 then
 			self:_emit("Caida", sum / n)
 		end
-	elseif (name == "Cabezazo" or name == "Mordisco") and m.Head then
+	elseif (name == "Cabezazo" or name == "Mordisco" or name == "Picazo") and m.Head then
 		local head = (m.Head.Part1 :: BasePart).Position
 		if crossed(0.3) then
 			self:_emit("Embestida", head)
@@ -1228,7 +1550,9 @@ function CreatureAnimator:_action(dt: number): (number, ActionOut)
 			self:_emit("CabezaGolpe", head)
 		end
 	end
-	step(a.eat, if name == "Comer" then 1 else 0, 0.9, 1, dt)
+	-- Beber: la misma pose que comer (cabeza a la altura del agua, sin mover las patas) pero lamiendo suave.
+	self.drinking = name == "Beber"
+	step(a.eat, if name == "Comer" or name == "Beber" then 1 else 0, 0.9, 1, dt)
 	-- Carga del salto: el jugador local usa su propio reloj (SaltoEn) para no esperar al servidor.
 	local jumpT: number? = nil
 	local localJump = model:GetAttribute("SaltoEn") :: number?
@@ -1246,8 +1570,66 @@ function CreatureAnimator:_action(dt: number): (number, ActionOut)
 		elseif jumpT < 0.45 then 1 - smooth((jumpT - 0.3) / 0.15)
 		else 0
 
-	local out: ActionOut = { bodyYaw = 0, neckYaw = 0, neckPitch = 0, lunge = 0, rear = 0 }
+	local out: ActionOut = {
+		bodyYaw = 0,
+		neckYaw = 0,
+		neckPitch = 0,
+		lunge = 0,
+		rear = 0,
+		kick = 0,
+		kickHip = 0,
+		kickKnee = 0,
+		kickPitch = 0,
+		headRoll = 0,
+		neckStretch = 0,
+		jaw = 0,
+	}
 	self.tailYaw, self.tailPitch, self.whip = 0, 0, 0
+	-- Cargando el salto: la cola se mece de lado a lado tomando impulso (lo demás sigue igual).
+	self.chargeW = self.chargeW or newSpring()
+	step(self.chargeW, if model:GetAttribute("Cargando") then 1 else 0, 3, 1, dt)
+	if self.chargeW.x > 0.01 then
+		self.tailYaw += math.sin(self.t * 7) * 0.6 * self.chargeW.x
+		-- Y se agacha sobre las patas, lista para despegar.
+		self.jumpCrouch = math.max(self.jumpCrouch, 0.8 * self.chargeW.x)
+	end
+	-- Salto con agarre (Lucas 2026-12-02): una pose por fase.
+	--   despegue: las patas se estiran atrás de golpe (empujan) y la nariz sube;
+	--   en el aire: subiendo, patas recogidas contra el pecho; bajando, estiradas adelante con las garras;
+	--   cae al suelo sin presa: se agacha amortiguando y se levanta; cae sobre una presa: queda agarrada.
+	self.latched = model:GetAttribute("Agarrado") ~= nil
+	self.pounceW = self.pounceW or newSpring()
+	self.pounceHip = self.pounceHip or newSpring()
+	self.pounceKnee = self.pounceKnee or newSpring()
+	local air = self.pose.air.x
+	local pouncing = name == "Abalanzarse" and self.pounceLanded ~= id
+	if pouncing and air > 0.5 then
+		self.pounceFlew = id
+	elseif pouncing and self.pounceFlew == id and air < 0.5 and not self.latched then
+		self.pounceLanded, self.pounceLandT = id, self.t
+		pouncing = false
+	end
+	local landK = if self.pounceLandT then self.t - self.pounceLandT else math.huge
+	local landing = not pouncing and not self.latched and landK < 0.55
+	local hipT, kneeT, pitchT, neckT = 0, 0, 0, 0
+	if self.latched then
+		hipT, kneeT, pitchT, neckT = 1.3, -1.0, 0.35, -0.45
+	elseif pouncing and a.t < 0.35 and self.pounceFlew ~= id then
+		hipT, kneeT, pitchT, neckT = -0.6, -0.1, 0.3, 0.35 -- despegue
+	elseif pouncing then
+		local up = math.clamp(0.5 + self.vy * 0.06, 0, 1) -- 1 subiendo, 0 bajando
+		hipT, kneeT = lerp(1.05, 1.45, up), lerp(-0.45, -2.0, up)
+		pitchT, neckT = lerp(-0.05, 0.15, up), lerp(-0.25, 0.2, up)
+	elseif landing then
+		-- Golpe del piso enseguida y se levanta despacio.
+		local env = if landK < 0.12 then 1 else 1 - smooth((landK - 0.12) / 0.43)
+		hipT, kneeT, pitchT, neckT = 0.8, -1.8, -0.2 * env, -0.3 * env
+		self.jumpCrouch = math.max(self.jumpCrouch, env)
+	end
+	step(self.pounceW, if self.latched or pouncing or landing then 1 else 0, if landing then 3 else 5, 1, dt)
+	step(self.pounceHip, hipT, 9, 0.8, dt)
+	step(self.pounceKnee, kneeT, 9, 0.8, dt)
+	self.pounceOut = { pitch = pitchT, neck = neckT }
 	if self.whipTrail and name ~= "Coletazo" then
 		self.whipTrail.Enabled = false
 	end
@@ -1310,18 +1692,63 @@ function CreatureAnimator:_action(dt: number): (number, ActionOut)
 			neckP, lunge, rear = 0, 0, 0
 		end
 		out.neckPitch, out.lunge, out.rear = neckP, lunge * self.legLen * 0.25, rear
+	elseif name == "Coz" then
+		-- Patada de caballo: recoge las traseras debajo del cuerpo, las dispara hacia atrás estiradas
+		-- (bajando la nariz y levantando el anca) y vuelve. Las delanteras quedan apoyadas.
+		local k = a.t
+		local w, h, kn, pitch
+		if k < 0.2 then
+			local s = smooth(k / 0.2)
+			w, h, kn, pitch = s, 0.4, -1.4, 0.04 * s
+		elseif k < 0.36 then
+			local s = smooth((k - 0.2) / 0.16)
+			w, h, kn, pitch = 1, lerp(0.4, -1.15, s), lerp(-1.4, -0.1, s), lerp(0.04, -0.2, s)
+		elseif k < 0.5 then
+			w, h, kn, pitch = 1, -1.15, -0.1, -0.2
+		elseif k < 0.9 then
+			local s = smooth((k - 0.5) / 0.4)
+			w, h, kn, pitch = 1 - s, lerp(-1.15, 0, s), lerp(-0.1, 0, s), lerp(-0.2, 0, s)
+		else
+			w, h, kn, pitch = 0, 0, 0, 0
+		end
+		out.kick, out.kickHip, out.kickKnee, out.kickPitch = w, h, kn, pitch
 	elseif name == "Pisoton" then
-		-- Se para en las patas traseras y baja las delanteras de golpe.
+		-- Se para en las patas traseras y baja las delanteras de golpe. Picón (ya parada en dos) se levanta
+		-- todavía más antes de bajar.
 		local k = a.t
 		local rear
+		local top = if self.uprightSp then 1.4 else 1
 		if k < 0.55 then
-			rear = smooth(k / 0.55)
+			rear = top * smooth(k / 0.55)
 		elseif k < 0.7 then
-			rear = 1 - smooth((k - 0.55) / 0.15)
+			rear = top * (1 - smooth((k - 0.55) / 0.15))
 		else
 			rear = 0
 		end
 		out.rear = rear
+	elseif name == "Picazo" then
+		-- Picón (Lucas 2026-12-03): abre la boca y pone la cabeza de costado (horizontal), estira el cuello y
+		-- muerde como un T-rex; cierra de golpe en el impacto y vuelve. Alterna: cabeza a un lado, al otro, o
+		-- derecha (picotazo recto estirando el cuello) (Lucas 2026-12-04).
+		-- Estira el cuello entero hacia donde muerde (sigue a la cámara, también hacia abajo).
+		local side = ({ 1, -1, 0 })[(id or 0) % 3 + 1]
+		local k = a.t
+		local neckP, lunge, roll, jaw, stretch
+		if k < 0.3 then
+			local s = smooth(k / 0.3)
+			neckP, lunge, roll, jaw, stretch = 0.25 * s, -0.25 * s, 1.45 * s, -0.8 * s, -0.25 * s
+		elseif k < 0.45 then
+			local s = smooth((k - 0.3) / 0.15)
+			neckP, lunge, roll, jaw, stretch =
+				lerp(0.25, -0.2, s), lerp(-0.25, 1.4, s), 1.45, lerp(-0.8, 0.02, s), lerp(-0.25, 1, s)
+		elseif k < 1.1 then
+			local s = smooth((k - 0.45) / 0.65)
+			neckP, lunge, roll, jaw, stretch = lerp(-0.2, 0, s), lerp(1.4, 0, s), lerp(1.45, 0, s), 0, lerp(1, 0, s)
+		else
+			neckP, lunge, roll, jaw, stretch = 0, 0, 0, 0, 0
+		end
+		out.neckPitch, out.lunge = neckP, lunge * self.legLen * 0.35
+		out.headRoll, out.jaw, out.neckStretch = roll * side, jaw, stretch
 	elseif name == "Mordisco" then
 		-- Abre la boca del todo (pétalos hacia atrás), se lanza y la cierra de golpe; después vuelve.
 		local k = a.t
@@ -1339,6 +1766,16 @@ function CreatureAnimator:_action(dt: number): (number, ActionOut)
 			neckP, lunge, petal = 0, 0, nil
 		end
 		out.neckPitch, out.lunge, out.petal = neckP, lunge * self.legLen * 0.25, petal
+	end
+	local pz = self.pounceW.x
+	if pz > 0.01 then
+		-- Boca abierta en el vuelo; agarrada, la cabeza baja hacia la presa (el mordisco suma encima).
+		if not out.petal then
+			out.petal = lerp(-0.75, 0.45, pz * (if self.latched then 0.5 else 1))
+		end
+		local po = self.pounceOut or { pitch = 0, neck = 0 }
+		out.neckPitch += po.neck * pz
+		out.kickPitch += po.pitch * pz
 	end
 	return a.eat.x, out
 end
@@ -1362,7 +1799,8 @@ function CreatureAnimator:_egg(dt: number)
 end
 
 function CreatureAnimator:update(dt: number)
-	dt = math.clamp(dt, 1 / 240, 1 / 20)
+	-- Hasta 0.2 s: lejos se anima cada varios cuadros con el tiempo acumulado (CreatureAnimation).
+	dt = math.clamp(dt, 1 / 240, 0.2)
 	self.t += dt
 	-- La Root llega del servidor a saltos (~15 por segundo): dos filtros en cascada la suavizan
 	-- (unos 0.25 s de retraso) y el cuerpo se dibuja en la posición suavizada.
@@ -1394,12 +1832,45 @@ function CreatureAnimator:update(dt: number)
 		self:_egg(dt)
 		return
 	end
+	-- Nado (Swim.luau): cada máquina lo decide con el terreno, igual que el control y la IA.
+	if self.swimProf then
+		local swimming, surface = Swim.update(self.model :: Model, root.Position, self.swimProf)
+		if surface then
+			self.surfaceY = surface
+		end
+		step(self.swimW, if swimming then 1 else 0, 1.5, 1, dt)
+		local spd = math.abs(self.speed.x)
+		self.swimSpd = math.clamp(spd / (1.5 * self.legLen), 0, 1.5)
+		self.swimIdle = 1 - math.clamp(spd / (0.4 * self.legLen), 0, 1)
+		-- Cocodrilo: serpentea más rápido cuanto más rápido nada; Remo: pataleo lento.
+		local rate = if self.croc then lerp(0.3, 1.5, math.min(self.swimSpd, 1)) else lerp(0.35, 0.9, 1 - self.swimIdle)
+		self.swimPhase = (self.swimPhase + rate * dt) % 1
+	end
+	local sw = math.clamp(self.swimW.x, 0, 1)
 	self:_posture(dt)
 	self:_ground(dt)
 	local move, trot = self:_locomotion(dt)
 	self:_lookAround(dt, move)
 	local eat, act = self:_action(dt)
-	self.rear = act.rear -- las patas delanteras lo leen en el próximo cuadro
+	-- Picón quieta se para en las traseras (pose de "rear" sostenida); camina, nada, come o descansa en cuatro.
+	if self.uprightSp then
+		local p = self.pose
+		local stand = move < 0.3
+			and sw < 0.3
+			and p.rest.x < 0.05
+			and p.sleep.x < 0.05
+			and p.dig.x < 0.05
+			and p.air.x < 0.1
+			and p.sit.x < 0.05
+			and not self.action.name
+			and eat < 0.05
+			and (self.model :: Model):GetAttribute("Muerta") ~= true
+		step(self.upright, if stand then 1 else 0, 1.1, 1, dt)
+	end
+	local upright = if self.uprightSp then math.clamp(self.upright.x, 0, 1) else 0
+	self.rear = math.max(act.rear, upright) -- las patas delanteras lo leen en el próximo cuadro
+	self.rearAll = self.rear
+	self.kick, self.kickHip, self.kickKnee = act.kick, act.kickHip, act.kickKnee
 	local gallop = self.gallop
 	local L = self.legLen
 	local t = self.t
@@ -1411,7 +1882,9 @@ function CreatureAnimator:update(dt: number)
 	local rest, sleep = pose.rest.x, pose.sleep.x
 	-- Respiración: más lenta y profunda acostada y dormida (fase acumulada: sin saltos al cambiar).
 	local prevBreath = self.breathPhase
-	self.breathPhase += dt * TAU * lerp(0.28, 0.17, sleep)
+	-- Muerta (cadáver): no respira.
+	local dead = (self.model :: Model):GetAttribute("Muerta") == true
+	self.breathPhase += if dead then 0 else dt * TAU * lerp(0.28, 0.17, sleep)
 	local headPos = if self.m.Head then (self.m.Head.Part1 :: BasePart).Position else root.Position
 	if sleep > 0.7 and math.floor(prevBreath / TAU) ~= math.floor(self.breathPhase / TAU) then
 		self:_emit("RespiraDormida", headPos)
@@ -1437,6 +1910,7 @@ function CreatureAnimator:update(dt: number)
 		+ 0.06 * L * jc
 		+ (if self.biped then 0.45 else 0.12) * L * dig -- bípeda: baja el pecho para llegar al suelo con el hocico
 		+ crouchDrop
+		+ (self.eatDip or 0) * eat * 0.3 * L -- comiendo/bebiendo: si el cuello no alcanza, baja el pecho
 	local stepRoll = math.sin(self.phase * TAU) * 0.035 * move * (1 - trot)
 	local shift = math.sin(t * 0.37) * 0.025 * still
 	local gp = math.sin(self.phase * TAU) -- ciclo del galope
@@ -1446,9 +1920,13 @@ function CreatureAnimator:update(dt: number)
 		-- Dormida baja y se recuesta de costado. Patas largas (Vigía, L > 5): el cuerpo es alto y ancho y la
 		-- esquina de la panza quedaba 0.85 bajo el piso; se queda más arriba.
 		-- shortcut: corrección fija por largo de pata, medir la esquina real si aparece otra especie así.
-		- (if self.biped or self.sit then 0 elseif L > 5 then -0.5 else 0.1 * L) * sleep
+		-- Vigía (lieTuck): dormida queda igual que echada; sólo baja la cabeza (Lucas 2026-12-02).
+		- (if self.biped or self.sit or self.lieTuck then 0 elseif L > 5 then -0.5 else 0.1 * L) * sleep
 	-- Se inclina un poco hacia adelante al trotar; al galopar se mece adelante-atrás.
-	local bodyPitch = -0.04 * trot * move + gp * 0.06 * gallop + 0.42 * act.rear
+	-- Parada en dos patas (Picón quieta) levanta más el cuerpo que el encabritado del pisotón de las demás.
+	local bodyPitch = -0.04 * trot * move + gp * 0.06 * gallop + act.kickPitch
+	-- Parada en dos patas o encabritada: gira sobre las caderas traseras (ver backHip).
+	local rearPitch = (if self.uprightSp then 0.8 else 0.42) * self.rear
 	-- Sentada: el anca baja y el cuerpo se levanta adelante (gira alrededor del anca).
 	local sitK = if self.sit then smooth(math.clamp(pose.sit.x, 0, 1)) else 0
 	if sitK > 0 then
@@ -1456,10 +1934,25 @@ function CreatureAnimator:update(dt: number)
 		bodyPitch += sitK * self.sit.pitch
 	end
 	-- Sentada no se recuesta de costado ni gira la cabeza hacia la cola al dormir.
-	local sleepSide = if self.sit then 0 else sleep
+	local sleepSide = if self.sit or self.lieTuck then 0 else sleep
 	-- En el aire la nariz sigue la trayectoria: arriba al subir, abajo al caer.
 	step(self.airPitch, math.clamp(self.vy * 0.025, -0.3, 0.35) * air, 3, 1, dt)
 	bodyPitch += self.airPitch.x
+	-- Nadando el cuerpo flota horizontal (la Root ya está a la altura de flote) y se mece con el agua;
+	-- Picón serpentea: el cuerpo gira a un lado y el pecho y el cuello al otro.
+	local swimYaw = 0
+	if sw > 0.001 then
+		bodyPitch *= 1 - sw
+		rearPitch *= 1 - sw
+		local still = 1 - 0.75 * math.clamp((self.floatRest or 0) * 2 - 1, 0, 1) -- dormida casi no se mece
+		-- La fase se acumula: con sin(t * frecuencia variable) la fase saltaba al cambiar la frecuencia (con
+		-- t grande) y la criatura temblaba al echarse, dormirse o levantarse en el agua (Lucas 2026-12-04).
+		self.bobPh = ((self.bobPh or 0) + dt * (1.7 - 0.7 * (self.floatRest or 0))) % TAU
+		bodyY = lerp(bodyY, math.sin(self.bobPh) * 0.04 * L * still, sw)
+		if self.croc then
+			swimYaw = math.sin(self.swimPhase * TAU) * 0.13 * math.min(self.swimSpd or 0, 1) * sw
+		end
+	end
 	if self.body then
 		local c0 = self.body.C0
 		local visual = c0:Inverse() * root.CFrame:ToObjectSpace(self.vis2 :: CFrame) * c0
@@ -1487,10 +1980,13 @@ function CreatureAnimator:update(dt: number)
 			end
 		end
 		self.lastDigSin = digSin
+		local hp = c0:PointToObjectSpace(self.backHip :: Vector3)
+		local rearRot = CFrame.new(hp) * CFrame.Angles(rearPitch, 0, 0) * CFrame.new(-hp)
 		self.body.Transform = visual
 			* CFrame.new(0, bodyY + self.ground.dy.x, -act.lunge + 0.06 * L * digRock)
 			* slope
-			* CFrame.Angles(bodyPitch, act.bodyYaw, stepRoll + shift - yawRate * 0.04 + 0.04 * digRock)
+			* rearRot
+			* CFrame.Angles(bodyPitch, act.bodyYaw + swimYaw, stepRoll + shift - yawRate * 0.04 + 0.04 * digRock)
 	end
 	local chestPitch = 0
 	if self.spine then
@@ -1499,10 +1995,16 @@ function CreatureAnimator:update(dt: number)
 		-- Galope: la columna se flexiona y se estira; comiendo baja el pecho.
 		chestPitch += math.sin(self.phase * TAU + 1.6) * 0.1 * gallop - 0.07 * eat
 		-- Giro brusco: el pecho apunta antes hacia donde va (lo que falta girar entre la Root y el cuerpo dibujado).
-		local spineYaw = yawRate * 0.12 + math.sin(self.phase * TAU) * 0.03 * move * (1 - trot) + 0.45 * self.turnLag
+		local spineYaw = yawRate * 0.12
+			+ math.sin(self.phase * TAU) * 0.03 * move * (1 - trot) * (1 - sw)
+			+ 0.45 * self.turnLag
+			- 1.6 * swimYaw
+		-- Nadando el pecho queda alineado con el anca (Picón tiene el pecho inclinado de fábrica).
+		chestPitch = lerp(chestPitch, self.chestRestX or 0, sw)
 		self.spine.Transform = CFrame.Angles(chestPitch, spineYaw, 0)
 	end
 	self.lastChestPitch = chestPitch
+	self.rearPitch = rearPitch -- las traseras lo descuentan para quedar verticales (próximo cuadro)
 
 	-- Cuello y cabeza: compensan el cuerpo para que la cabeza quede estable, adelantan el giro,
 	-- cabecean con el paso y miran alrededor.
@@ -1517,7 +2019,8 @@ function CreatureAnimator:update(dt: number)
 			- 1.6 * sleepSide
 			- 0.15 * dig
 			+ 0.5 * self.turnLag
-		local pitch = self.look.pitch.x * calm + nod - (bodyPitch + chestPitch) - self.ground.pitch.x * 0.5
+			- 1.2 * swimYaw
+		local pitch = self.look.pitch.x * calm + nod - (bodyPitch + rearPitch + chestPitch) - self.ground.pitch.x * 0.5
 		-- Acostada baja un poco la cabeza; dormida la apoya en el suelo. Excavando mira el pozo.
 		pitch += breath * 0.02 * sleep + act.neckPitch + (self.headLift or 0)
 		pitch -= 0.22 * pose.crouch.x -- agazapada: cabeza baja y adelante, al ras del cuerpo
@@ -1536,16 +2039,21 @@ function CreatureAnimator:update(dt: number)
 			-- Galope de caballo: el cuello largo bombea con cada tranco (baja cuando apoyan las delanteras).
 			pitch += math.sin(self.phase * TAU + 1) * 0.15 * gallop
 		end
-		local chew = math.sin(t * 9) * 0.05 + tug * (if long then 0.1 else 0.3) -- cuello largo: el tirón se nota mucho más
+		local chew = if self.drinking
+			then math.sin(t * 5) * 0.05 + math.sin(t * 1.3) * 0.03
+			else math.sin(t * 9) * 0.05
+				+ tug * (if long then 0.1 else 0.3) -- cuello largo: el tirón se nota mucho más
 		-- Cuello largo: baja el cuello casi recto girando desde la base (repartido en todos los tramos se
 		-- enroscaba hacia adelante y la cabeza quedaba a 4 studs del pasto).
 		-- El mazazo también gira desde la base: el cuello va recto como un mango y la cabeza es la maza.
-		local eatNeck = if long then eat * (-3.05 + chew) + act.neckPitch else 0
+		-- eatDip: lo que falta bajar para que la cabeza toque el pasto o el agua (se mide abajo, cada cuadro).
+		local dip = (self.eatDip or 0) * eat
+		local eatNeck = if long then eat * (-3.05 + chew) + act.neckPitch - 0.6 * dip else 0
 		if long then
 			pitch -= act.neckPitch
 		end
 		if not long then
-			pitch += eat * (-1.25 + chew)
+			pitch += eat * (-1.25 + chew) - dip
 		end
 		local weights = if long
 			then table.create(n - 1, 0.8 / (n - 1))
@@ -1558,7 +2066,10 @@ function CreatureAnimator:update(dt: number)
 		-- Acostada baja un poco la cabeza; dormida dobla el cuello hacia abajo y deja la cabeza
 		-- horizontal, apoyada en el suelo.
 		local fold = if long
-			then table.create(n - 1, -(0.1 * rest + (if self.sit then 0.5 else 1.4) * sleep) / (n - 1))
+			then table.create(
+				n - 1,
+				-(0.1 * rest + (if self.sit then 0.5 elseif self.lieTuck then 0.95 else 1.4) * sleep) / (n - 1)
+			)
 			elseif n >= 3 then {
 				-(0.2 * rest + 1.0 * sleep),
 				-(0.1 * rest + 0.5 * sleep),
@@ -1569,12 +2080,31 @@ function CreatureAnimator:update(dt: number)
 			-- La cabeza no queda mirando hacia atrás al comer; en el mazazo pega con la frente (sin esto las
 			-- antenas apuntaban al piso y lo atravesaban).
 			-- Sentada durmiendo: el cuello baja un poco y la cabeza (el cuerno) queda colgando.
-			fold[n] = 0.05 * rest + (if self.sit then -0.9 else 1.2) * sleep + 1.43 * eat - 0.55 * act.neckPitch
+			-- Vigía echada durmiendo: el cuello se dobla adelante y la cabeza cae (no se apoya en el suelo).
+			fold[n] = 0.05 * rest
+				+ (if self.sit then -0.9 elseif self.lieTuck then -0.35 else 1.2) * sleep
+				+ 1.43 * eat
+				- 0.55 * act.neckPitch
 		end
 		for i, motor in self.neck do
 			local w = weights[i] or 0
 			local eatW = if i == 1 then 0.8 elseif i < n then 0.2 / (n - 2) else 0
 			local px = pitch * w + (fold[i] or 0) + eatNeck * eatW
+			-- Picazo: el primer tramo baja, el resto se endereza y la cabeza sube (el cuello se estira recto).
+			local st = act.neckStretch
+			if st ~= 0 then
+				px += st * (if i == 1 then -0.55 elseif i == n then 0.75 else -0.15)
+			end
+			-- Nadando como cocodrilo: el cuello sube un poco más (la cabeza se nivela abajo).
+			if self.croc and i == 1 then
+				px += 0.35 * sw
+			end
+			-- Nadando: el cuello (no la cabeza, que se nivela aparte) lleva la cabeza a la altura justa del
+			-- agua (se mide abajo). Repartido con la cabeza no alcanzaba: Picón quedaba con la cabeza 3 studs
+			-- arriba del agua (cuello de T-rex casi vertical).
+			if i < n or n == 1 then
+				px += self.swimNeck * sw / math.max(1, n - 1)
+			end
 			-- Gira a los costados alrededor de la vertical del mundo vista desde esta articulación (ya con el
 			-- cuerpo inclinado y los tramos anteriores puestos): con el eje propio del tramo la cabeza se ladeaba.
 			local up = ((motor.Part0 :: BasePart).CFrame * motor.C0):VectorToObjectSpace(Vector3.yAxis)
@@ -1621,11 +2151,97 @@ function CreatureAnimator:update(dt: number)
 				elseif pen < -0.2 then
 					lift -= 0.4 * dt -- vuelve a bajar despacio cuando el cuerpo ya se acomodó
 				end
+				-- Comer y beber: la cabeza tiene que llegar al suelo (o al agua). Con un ángulo fijo Musgo
+				-- quedaba con el hocico en el aire (Lucas 2026-12-03); ahora se mide cuánto falta y el
+				-- cuello (y el pecho, si no alcanza) bajan hasta tocar.
+				if eat > 0.3 then
+					local targetY = hit.Position.Y + 0.15 -- apenas arriba: el que levanta la cabeza (pen) no pelea
+					if self.drinking then
+						local w =
+							workspace:Raycast(head.Position + Vector3.new(0, 3, 0), Vector3.new(0, -20, 0), waterParams)
+						if w and w.Material == Enum.Material.Water then
+							targetY = w.Position.Y - 0.15
+						end
+					end
+					local gap = lowest - targetY
+					self.eatDip =
+						math.clamp((self.eatDip or 0) + math.clamp(gap / reach, -0.3, 0.3) * 4 * dt * eat, 0, 1.1)
+				else
+					self.eatDip = math.max(0, (self.eatDip or 0) - 2 * dt)
+				end
 			end
 		else
 			lift -= dt
+			self.eatDip = math.max(0, (self.eatDip or 0) - 2 * dt)
 		end
 		self.headLift = math.clamp(lift, 0, 1.2)
+		-- Nadando, el cuello lleva la cabeza a la altura justa: Picón con media cabeza afuera (como un
+		-- cocodrilo), las demás con la cabeza entera afuera.
+		if headM and self.surfaceY and sw > 0.05 then
+			local head = headM.Part1 :: BasePart
+			-- Echada flotando baja la cabeza hasta el nivel del agua: parece que la cabeza flota sola, con el ojo
+			-- todavía afuera (Lucas 2026-12-04: no hundirlo; dormida sólo lo cierra).
+			local fr = math.min(1, 2 * (self.floatRest or 0))
+			local want = self.surfaceY
+				+ head.Size.Y * lerp(if self.croc then 0.05 else 0.55, if self.croc then -0.03 else 0.35, fr)
+			local base = ((self.neck[1].Part0 :: BasePart).CFrame * self.neck[1].C0).Position
+			local reach = math.max(0.5, (head.Position - base).Magnitude)
+			self.swimNeck =
+				math.clamp(self.swimNeck + math.clamp((want - head.Position.Y) / reach, -0.3, 0.3) * 3 * dt, -2.6, 1.2)
+		else
+			self.swimNeck = math.max(0, math.abs(self.swimNeck) - dt) * math.sign(self.swimNeck)
+		end
+		-- Nadando: la cabeza queda horizontal sobre el agua (se mide el pico respecto de la cabeza).
+		-- Sin pico (Vigía, Musgo): la cabeza vuelve a la inclinación que tiene de pie.
+		local snout = self.m.Snout
+		if headM and sw > 0.05 then
+			local hpart = headM.Part1 :: BasePart
+			local now, want
+			if snout then
+				local dir = ((snout.Part1 :: BasePart).Position - hpart.Position).Unit
+				now, want = math.asin(math.clamp(dir.Y, -1, 1)), 0.05
+			else
+				local vis = (self.vis2 :: CFrame):VectorToObjectSpace(hpart.CFrame.LookVector)
+				now, want = math.asin(math.clamp(vis.Y, -1, 1)), self.restHeadPitch or 0
+			end
+			self.swimHeadP = math.clamp((self.swimHeadP or 0) + (want - now) * 3 * dt, -1.2, 1.2)
+		else
+			self.swimHeadP = (self.swimHeadP or 0) * math.max(0, 1 - 3 * dt)
+		end
+		if headM and math.abs(self.swimHeadP or 0) > 0.001 then
+			headM.Transform *= CFrame.Angles((self.swimHeadP or 0) * sw, 0, 0)
+		end
+		-- Picazo: la cabeza se pone de costado (como un T-rex) y la mandíbula se abre y cierra.
+		if headM and act.headRoll ~= 0 then
+			headM.Transform *= CFrame.Angles(0, 0, act.headRoll)
+		end
+	end
+	local jawM = self.m.Jaw
+	if jawM then
+		jawM.Transform = CFrame.Angles(act.jaw + eat * math.max(0, math.sin(t * 9)) * -0.25, 0, 0)
+	end
+	-- Ojos: dormida (también flotando) o muerta los cierra. Despierta pestañea cada 3-6 s: el ojo se tapa con
+	-- el párpado (color pico) un instante (Lucas 2026-12-04).
+	if #self.lids > 0 then
+		local blink = false
+		if not self.eyesClosed then
+			local at = self.blinkAt or (t + (self.rng :: Random):NextNumber(1, 5))
+			if t >= at + 0.15 then
+				at = t + (self.rng :: Random):NextNumber(3, 6)
+			end
+			self.blinkAt = at
+			blink = t >= at
+		end
+		local shut = self.eyesClosed or blink
+		if self.eyesShut ~= shut then
+			self.eyesShut = shut
+			for _, e in self.eyes do
+				e.Transparency = if shut then 1 else 0
+			end
+			for _, l in self.lids do
+				l.Transparency = if shut then 0 else 1
+			end
+		end
 	end
 
 	-- Pétalos: entreabiertos respirando, mastican al comer, cerrados al dormir; el mordisco manda.
