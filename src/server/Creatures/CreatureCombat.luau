@@ -160,7 +160,7 @@ function CreatureCombat.resolve(
 		local hit = CreatureCombat.reaches(cf, bodyLen, tailLen, kind, t)
 		if not hit and early and early[t] and t.PrimaryPart then
 			local gap = ((CreatureCombat.closestPoint(t, cf.Position) - cf.Position) * Vector3.new(1, 0, 1)).Magnitude
-			hit = gap < bodyLen * 1.6 + tailLen * (if kind == "Coletazo" then 1 else 0) + 2
+			hit = gap < bodyLen * 2 + tailLen * (if kind == "Coletazo" then 1 else 0) + 5
 		end
 		-- Enterrado (Hermitaño): intocable.
 		if hit and t:GetAttribute("Postura") == "Enterrado" then
@@ -264,12 +264,31 @@ function CreatureCombat.attack(attacker: Model, kind: string, attackerName: stri
 	if root then
 		local bodyLen, tailLen = sizeOf(attacker)
 		local cf0 = root.CFrame
+		local look = attacker:GetAttribute("Mirar")
+		if AIMED[kind] and typeof(look) == "Vector2" then
+			cf0 *= CFrame.Angles(0, look.X, 0)
+		end
+		local back = kind == "Coletazo" or kind == "Coz"
+		-- Auto-apuntado (Lucas 2026-12-04: "no les puedo pegar a las ratitas"): la presa más cercana dentro de
+		-- un cono ancho adelante (o atrás en coletazo/coz) queda fijada aunque el golpe no la toque de lleno.
+		local lock: Model? = nil
+		local lockD = bodyLen * 2 + 4 + (if back then tailLen else 0)
 		for _, m in CollectionService:GetTagged("Creature") do
 			if m:GetAttribute("Presa") and m.PrimaryPart and not m:GetAttribute("Muerta") then
 				if CreatureCombat.reaches(cf0, bodyLen * 1.3, tailLen, kind, m) then
 					early[m] = true
 				end
+				local rel = cf0:PointToObjectSpace(CreatureCombat.closestPoint(m, cf0.Position))
+				local fwd = if back then rel.Z else -rel.Z -- +Z es atrás
+				local d = Vector3.new(rel.X, 0, rel.Z).Magnitude
+				-- Cono de ~60° a cada lado, medido desde un poco detrás del hocico.
+				if fwd > -bodyLen * 0.3 and math.abs(rel.X) < (fwd + bodyLen * 0.5) * 1.75 and d < lockD then
+					lock, lockD = m, d
+				end
 			end
+		end
+		if lock then
+			early[lock] = true
 		end
 	end
 	task.delay(hitAt, function()
