@@ -75,6 +75,18 @@ def corteza_fibrosa(img, ox, oy, base, r):
             img.putpixel((ox + (x + dx) % 64, oy + y), clamp([v * 0.75 for v in base]))
 
 
+def corteza_anillos(img, ox, oy, base, r):
+    """Tronco de palmera: anillos horizontales marcados (cicatrices de hojas viejas)."""
+    for y in range(32):
+        ring = (y % 4) == 0
+        k = 0.62 if ring else (1.12 if (y % 4) == 1 else 1.0)
+        for x in range(64):
+            img.putpixel((ox + x, oy + y), clamp([v * k + r.uniform(-8, 8) for v in base]))
+    for _ in range(30):
+        x, y = r.randrange(64), r.randrange(32)
+        img.putpixel((ox + x, oy + y), clamp([v * 0.8 for v in base]))
+
+
 def corteza(img, ox, oy, base, crack, r):
     # placas verticales separadas por grietas (pino piñonero)
     for y in range(32):
@@ -152,6 +164,16 @@ def main():
             lambda img, x, y, r: corteza(img, x, y, (84, 48, 34), (38, 24, 18), r),
         ],
         17,
+    )
+    # palmera: verde amarillento y tronco gris-marrón anillado
+    texturas(
+        "palmera",
+        [(84, 130, 46), (106, 152, 56), (58, 100, 36), (128, 170, 70)],
+        [
+            lambda img, x, y, r: corteza_anillos(img, x, y, (140, 118, 92), r),
+            lambda img, x, y, r: corteza_anillos(img, x, y, (104, 86, 68), r),
+        ],
+        23,
     )
     print("ok")
 
