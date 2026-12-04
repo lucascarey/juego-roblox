@@ -165,13 +165,13 @@ def main():
         ],
         17,
     )
-    # palmera: verde amarillento y tronco gris-marrón anillado
+    # palmera: verde amarillento y tronco marrón anillado (como el dibujo)
     texturas(
         "palmera",
         [(84, 130, 46), (106, 152, 56), (58, 100, 36), (128, 170, 70)],
         [
-            lambda img, x, y, r: corteza_anillos(img, x, y, (140, 118, 92), r),
-            lambda img, x, y, r: corteza_anillos(img, x, y, (104, 86, 68), r),
+            lambda img, x, y, r: corteza_anillos(img, x, y, (128, 86, 54), r),
+            lambda img, x, y, r: corteza_anillos(img, x, y, (88, 58, 38), r),
         ],
         23,
     )
