@@ -1,6 +1,7 @@
 --!strict
--- Banner grande arriba cuando se desentierra un fósil: imagen del ítem a la izquierda y a la derecha el
--- nombre en grande con una descripción corta abajo (pedido de Lucas 2026-12-02).
+-- Cartel arriba cuando se desentierra un fósil: una tira fina y alargada pegada al borde de arriba, con la
+-- imagen del ítem chica a la izquierda, el nombre y el tipo en una línea y la descripción corta abajo
+-- (Lucas 2026-12-03: más chico y alargado, pegado arriba; antes era un recuadro grande de 560x140).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -26,26 +27,26 @@ gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 
 local banner = Instance.new("Frame")
 banner.AnchorPoint = Vector2.new(0.5, 0)
-banner.Position = UDim2.new(0.5, 0, 0, -170)
-banner.Size = UDim2.fromOffset(560, 140)
+banner.Position = UDim2.new(0.5, 0, 0, -80)
+banner.Size = UDim2.fromOffset(620, 52)
 banner.BackgroundColor3 = PANEL
 banner.BackgroundTransparency = 0.1
 banner.Visible = false
 banner.Parent = gui
 local c = Instance.new("UICorner")
-c.CornerRadius = UDim.new(0, 14)
+c.CornerRadius = UDim.new(0, 8)
 c.Parent = banner
 local stroke = Instance.new("UIStroke")
-stroke.Thickness = 2
+stroke.Thickness = 1.5
 stroke.Parent = banner
 
 local frame = Instance.new("Frame")
-frame.Position = UDim2.fromOffset(14, 14)
-frame.Size = UDim2.fromOffset(112, 112)
+frame.Position = UDim2.fromOffset(6, 6)
+frame.Size = UDim2.fromOffset(40, 40)
 frame.BackgroundColor3 = Color3.fromRGB(46, 40, 34)
 frame.Parent = banner
 local fc = Instance.new("UICorner")
-fc.CornerRadius = UDim.new(0, 10)
+fc.CornerRadius = UDim.new(0, 6)
 fc.Parent = frame
 local image = Instance.new("ImageLabel")
 image.BackgroundTransparency = 1
@@ -78,23 +79,25 @@ do
 	b.Parent = bone
 end
 
-local function text(size: number, font: Enum.Font, color: Color3, y: number, h: number): TextLabel
+local function text(size: number, font: Enum.Font, color: Color3, x: number, y: number, w: number, h: number): TextLabel
 	local l = Instance.new("TextLabel")
 	l.BackgroundTransparency = 1
-	l.Position = UDim2.fromOffset(142, y)
-	l.Size = UDim2.new(1, -156, 0, h)
+	l.Position = UDim2.fromOffset(x, y)
+	l.Size = if w > 0 then UDim2.fromOffset(w, h) else UDim2.new(1, -x - 10, 0, h)
 	l.Font = font
 	l.TextSize = size
 	l.TextColor3 = color
 	l.TextXAlignment = Enum.TextXAlignment.Left
 	l.TextYAlignment = Enum.TextYAlignment.Top
-	l.TextWrapped = true
+	l.TextTruncate = Enum.TextTruncate.AtEnd
 	l.Parent = banner
 	return l
 end
-local kindLabel = text(13, Enum.Font.GothamBold, KIND_COLORS.Mejora, 16, 16)
-local nameLabel = text(28, Enum.Font.GothamBold, TEXT, 34, 34)
-local descLabel = text(15, Enum.Font.GothamMedium, DIM, 74, 50)
+-- Línea 1: nombre y, a la derecha, el tipo; línea 2: descripción.
+local nameLabel = text(18, Enum.Font.GothamBold, TEXT, 56, 7, 0, 20)
+local kindLabel = text(11, Enum.Font.GothamBold, KIND_COLORS.Mejora, 56, 10, 0, 14)
+kindLabel.TextXAlignment = Enum.TextXAlignment.Right
+local descLabel = text(13, Enum.Font.GothamMedium, DIM, 56, 29, 0, 16)
 
 local showing = 0
 found.OnClientEvent:Connect(function(id: string)
@@ -105,7 +108,7 @@ found.OnClientEvent:Connect(function(id: string)
 	showing += 1
 	local mine = showing
 	local color = KIND_COLORS[f.kind] or TEXT
-	kindLabel.Text = "FÓSIL DESENTERRADO  ·  " .. string.upper(f.kind)
+	kindLabel.Text = "FÓSIL  ·  " .. string.upper(f.kind)
 	kindLabel.TextColor3 = color
 	stroke.Color = color
 	nameLabel.Text = f.name
@@ -113,8 +116,8 @@ found.OnClientEvent:Connect(function(id: string)
 	image.Image = f.image or ""
 	bone.Visible = f.image == nil
 	banner.Visible = true
-	banner.Position = UDim2.new(0.5, 0, 0, -170)
-	TweenService:Create(banner, TweenInfo.new(0.45, Enum.EasingStyle.Back), { Position = UDim2.new(0.5, 0, 0, 56) })
+	banner.Position = UDim2.new(0.5, 0, 0, -80)
+	TweenService:Create(banner, TweenInfo.new(0.4, Enum.EasingStyle.Back), { Position = UDim2.new(0.5, 0, 0, 4) })
 		:Play()
 	task.delay(4.5, function()
 		if showing ~= mine then
@@ -123,7 +126,7 @@ found.OnClientEvent:Connect(function(id: string)
 		local out = TweenService:Create(
 			banner,
 			TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
-			{ Position = UDim2.new(0.5, 0, 0, -170) }
+			{ Position = UDim2.new(0.5, 0, 0, -80) }
 		)
 		out:Play()
 		out.Completed:Wait()
