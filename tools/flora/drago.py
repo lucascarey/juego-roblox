@@ -32,57 +32,52 @@ CORTEZA_OSCURA = (64, 32, 64, 32)
 r = random.Random(21)
 F.reset()
 
-TRUNK_H = 11.0
-CANOPY_Z = 24.0  # base de la copa
-CANOPY_R = 20.0
+TRUNK_H = 15.0
+CANOPY_Z = 21.0  # base de la copa
+CANOPY_R = 24.0
 
 bm = bmesh.new()
 
 
-def seg(a, b, w, tile):
+def seg(a, b, w, tile, depth=None):
     d = b - a
-    F.box(bm, (a + b) / 2, d, d.length + w * 0.45, w, w * 0.95, tile, r.uniform(-0.1, 0.1), r)
+    F.box(bm, (a + b) / 2, d, d.length + w * 0.45, w, (depth or w) * 0.95, tile, r.uniform(-0.1, 0.1), r)
 
 
-# --- tronco grueso y corto, con base ensanchada --------------------------------------------
-base = Vector((0, 0, 0))
-top = Vector((0.4, 0.2, TRUNK_H))
-n = 4
-prev = base
-for i in range(1, n + 1):
-    p = base.lerp(top, i / n)
-    seg(prev, p, 5.2 - i * 0.35, CORTEZA_OSCURA if i <= 2 else CORTEZA)
-    prev = p
-for k in range(5):
-    a = k / 5 * math.tau + 0.3
+# --- tronco macizo: muy ancho y acampanado en la base (como el dibujo) -----------------------
+# capas apiladas que se angostan, cada una girada un poco para que no se vea como una columna
+layers = [(0.0, 13.5), (2.0, 11.5), (4.5, 10.0), (7.5, 9.2), (10.5, 8.8), (13.0, 8.6)]
+for i in range(len(layers) - 1):
+    z0, w0 = layers[i]
+    z1, w1 = layers[i + 1]
+    tile = CORTEZA_OSCURA if z0 < 5 else CORTEZA
+    a = Vector((0, 0, z0))
+    b = Vector((0.15 * i, 0.1 * i, z1))
+    F.box(bm, (a + b) / 2, b - a, z1 - z0 + 0.6, (w0 + w1) / 2, (w0 + w1) / 2 * 0.9, tile, i * 0.2, r)
+# raíces que se abren sobre el suelo
+for k in range(7):
+    a = k / 7 * math.tau + 0.2
     d = Vector((math.cos(a), math.sin(a), 0))
-    F.box(bm, d * 2.9 + Vector((0, 0, 0.8)), d + Vector((0, 0, 0.5)), 3.6, 2.0, 1.8, CORTEZA_OSCURA, 0, r)
+    F.box(bm, d * 6.4 + Vector((0, 0, 0.9)), d + Vector((0, 0, 0.45)), 5.0, 3.0, 2.2, CORTEZA_OSCURA, 0, r)
 
-# --- bifurcación dicotómica: cada rama se parte en 2 (a veces 3) que suben y se abran ------
+# --- ramas gruesas que salen en abanico de la copa del tronco y se bifurcan una vez -------
+top = Vector((0.75, 0.5, TRUNK_H))
 tips = []
-
-
-def fork(start, direction, length, width, depth):
-    end = start + direction.normalized() * length
-    # no pasar el techo de la copa
-    if end.z > CANOPY_Z + 2:
-        end.z = CANOPY_Z + 2
-    seg(start, end, width, CORTEZA)
-    if depth == 0:
-        tips.append(end)
-        return
-    kids = 3 if (depth == 3 and r.random() < 0.5) else 2
-    yaw0 = r.uniform(0, math.tau)
-    for k in range(kids):
-        yaw = yaw0 + k / kids * math.tau + r.uniform(-0.3, 0.3)
-        # se abren hacia afuera pero siguen subiendo (forma de copa de hongo)
-        spread = 0.95 + 0.2 * (4 - depth)
-        nd = Vector((math.cos(yaw) * spread, math.sin(yaw) * spread, 1.0))
-        nd = (nd + direction.normalized() * 0.35).normalized()
-        fork(end, nd, length * r.uniform(0.95, 1.1), width * 0.74, depth - 1)
-
-
-fork(top - Vector((0, 0, 1.0)), Vector((0, 0, 1)), 4.2, 3.4, 4)
+N = 13
+for k in range(N):
+    yaw = k / N * math.tau + r.uniform(-0.15, 0.15)
+    out = Vector((math.cos(yaw), math.sin(yaw), 0))
+    start = top + out * 2.5 - Vector((0, 0, 2.0))
+    mid = top + out * r.uniform(8, 11) + Vector((0, 0, r.uniform(3.5, 5)))
+    seg(start, mid, 3.0, CORTEZA)
+    for j in range(2):
+        y2 = yaw + (j - 0.5) * r.uniform(0.35, 0.6)
+        o2 = Vector((math.cos(y2), math.sin(y2), 0))
+        e = mid + o2 * r.uniform(5, 9) + Vector((0, 0, r.uniform(2.5, 4)))
+        seg(mid, e, 1.9, CORTEZA)
+        tips.append(e)
+# rama central que sube recta
+seg(top, top + Vector((0, 0, 7)), 4.5, CORTEZA)
 
 bm.verts.index_update()
 mat = F.image_mat("DragoAtlas", ATLAS)
@@ -111,14 +106,14 @@ def bone_for(p):
 
 def shell(d):
     """Altura del techo y la panza de la copa a la distancia relativa d (0 centro, 1 borde)."""
-    topz = CANOPY_Z + 2 + 9.5 * math.sqrt(max(0.0, 1 - d**2.2))
+    topz = CANOPY_Z + 3 + 9.0 * math.sqrt(max(0.0, 1 - d**2.5))
     botz = CANOPY_Z - 0.5 + 1.5 * d * d
     return topz, botz
 
 
 placed = 0
 tries = 0
-while placed < 380 and tries < 30000:
+while placed < 460 and tries < 30000:
     tries += 1
     d = math.sqrt(r.random())
     a = r.uniform(0, math.tau)
@@ -190,4 +185,4 @@ bpy.ops.export_scene.fbx(
 if PREVIEW:
     import preview
 
-    preview.render(PREVIEW, target=Vector((0, 0, 16)), dist=85, height=16, angle=-0.25)
+    preview.render(PREVIEW, target=Vector((0, 0, 16)), dist=95, height=14, angle=-0.25)

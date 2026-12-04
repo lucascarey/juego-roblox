@@ -102,13 +102,13 @@ def main():
         ],
         5,
     )
-    # drago: verde oliva oscuro y corteza lisa marrón
+    # drago: verde oliva oscuro y corteza lisa marrón rojiza (como el dibujo)
     atlas(
         "drago",
         [(58, 96, 44), (74, 116, 52), (38, 68, 34), (92, 134, 62)],
         [
-            lambda img, x, y, r: corteza_lisa(img, x, y, (150, 110, 78), r),
-            lambda img, x, y, r: corteza_lisa(img, x, y, (104, 76, 56), r),
+            lambda img, x, y, r: corteza_lisa(img, x, y, (146, 72, 44), r),
+            lambda img, x, y, r: corteza_lisa(img, x, y, (96, 50, 32), r),
         ],
         9,
     )
