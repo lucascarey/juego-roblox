@@ -376,7 +376,7 @@
     0
    ],
    "tilt": null,
-   "ramp": "mask",
+   "ramp": "dark",
    "neon": false,
    "flat": false,
    "pattern": "mottled",
@@ -443,7 +443,7 @@
    ],
    "rot": null,
    "tilt": null,
-   "ramp": "snout",
+   "ramp": "dark",
    "neon": false,
    "flat": false,
    "pattern": "mottled",
@@ -512,7 +512,7 @@
     0
    ],
    "tilt": null,
-   "ramp": "snout",
+   "ramp": "dark",
    "neon": false,
    "flat": false,
    "pattern": "mottled",
@@ -581,7 +581,7 @@
     0
    ],
    "tilt": null,
-   "ramp": "mask",
+   "ramp": "dark",
    "neon": false,
    "flat": false,
    "pattern": "mottled",
@@ -653,7 +653,7 @@
    "ramp": "dark",
    "neon": false,
    "flat": false,
-   "pattern": "solid",
+   "pattern": "mottled",
    "babyScale": 1.05,
    "skin": null,
    "faces": {
@@ -715,7 +715,7 @@
    ],
    "rot": null,
    "tilt": null,
-   "ramp": "mask",
+   "ramp": "dark",
    "neon": false,
    "flat": false,
    "pattern": "mottled",
@@ -784,7 +784,7 @@
     0
    ],
    "tilt": null,
-   "ramp": "mask",
+   "ramp": "dark",
    "neon": false,
    "flat": false,
    "pattern": "mottled",
