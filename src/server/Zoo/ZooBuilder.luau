@@ -371,8 +371,7 @@ end
 
 -- Spawn afuera del corral, del lado sur (sin cerco: se entra caminando).
 local function spawnPos(): Vector3
-	-- Adentro del borde sur: el zoo tiene paredes invisibles (ZooLimits, Lucas 2026-12-04).
-	return V(CELL_CENTER.X, 0.5, CELL_CENTER.Z - CELL_SIZE.Z / 2 + 12)
+	return V(CELL_CENTER.X, 0.5, CELL_CENTER.Z - CELL_SIZE.Z / 2 - 16)
 end
 
 -- Carteles agrupados junto al spawn (una fila por especie, una columna por etapa): cada uno convierte

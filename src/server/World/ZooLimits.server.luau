@@ -1,11 +1,23 @@
 --!strict
--- Paredes invisibles en el borde del zoo (Lucas 2026-12-04): el jugador no puede salir del pasto. Se crean al
+-- Paredes invisibles en el borde del zoo (Lucas 2026-12-04): ninguna criatura sale del pasto. Se crean al
 -- arrancar (no hace falta rearmar el zoo guardado). No las ven los rayos (CanQuery false): ni el suelo de la
--- animación ni la IA las toman como piso. El punto de aparición pasa adentro, en el borde sur.
+-- animación ni la IA las toman como piso.
+-- Solo frenan a los jugadores convertidos en criatura (grupo de colisión "CriaturaJugador"). El humano las
+-- atraviesa: aparece afuera, en las estaciones de transformación, y entra caminando (Lucas 2026-12-04: con
+-- la pared para todos no se podía llegar a transformarse). Las criaturas IA se frenan con ZooBounds.clamp.
 
+local PhysicsService = game:GetService("PhysicsService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local ZooBounds = require(ReplicatedStorage.Shared.World.ZooBounds)
+
+local WALL_GROUP = "LimiteZoo"
+local CREATURE_GROUP = "CriaturaJugador"
+PhysicsService:RegisterCollisionGroup(WALL_GROUP)
+PhysicsService:RegisterCollisionGroup(CREATURE_GROUP)
+PhysicsService:CollisionGroupSetCollidable(WALL_GROUP, "Default", false)
+PhysicsService:CollisionGroupSetCollidable(WALL_GROUP, CREATURE_GROUP, true)
 
 local HEIGHT = 200
 local THICK = 4
@@ -29,19 +41,40 @@ for i, w in walls do
 	p.CanTouch = false
 	p.CastShadow = false
 	p.Transparency = 1
+	p.CollisionGroup = WALL_GROUP
 	p.Size = w[2]
 	p.CFrame = CFrame.new(w[1] + Vector3.new(0, HEIGHT / 2 - 40, 0))
 	p.Parent = folder
 end
 folder.Parent = workspace
 
--- Aparición adentro del zoo (antes estaba afuera, del lado sur, y ahora quedaría del otro lado de la pared).
-local spawn = workspace:FindFirstChildOfClass("SpawnLocation")
-if spawn then
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Include
-	params.FilterDescendantsInstances = { workspace.Terrain }
-	local x, z = c.X, c.Z - h.Z + 12
-	local hit = workspace:Raycast(Vector3.new(x, 150, z), Vector3.new(0, -300, 0), params)
-	spawn.CFrame = CFrame.new(x, (if hit then hit.Position.Y else 0) + 0.5, z)
+-- Personaje criatura (PlayAsCreature le pone el atributo Species): todas sus piezas al grupo que choca.
+local function onCharacter(ch: Model)
+	if not ch:GetAttribute("Species") then
+		return
+	end
+	for _, d in ch:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.CollisionGroup = CREATURE_GROUP
+		end
+	end
+	ch.DescendantAdded:Connect(function(d)
+		if d:IsA("BasePart") then
+			d.CollisionGroup = CREATURE_GROUP
+		end
+	end)
+end
+
+local function onPlayer(p: Player)
+	p.CharacterAdded:Connect(function(ch)
+		-- El atributo se pone al armar el modelo; esperar un cuadro por si llega después.
+		task.defer(onCharacter, ch)
+	end)
+	if p.Character then
+		onCharacter(p.Character)
+	end
+end
+Players.PlayerAdded:Connect(onPlayer)
+for _, p in Players:GetPlayers() do
+	onPlayer(p)
 end
