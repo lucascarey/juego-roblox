@@ -186,3 +186,51 @@ def skin(ob, arm, weights_by_index):
 
 def tri_count(ob):
     return sum(len(p.vertices) - 2 for p in ob.data.polygons)
+
+
+# --- estilo bloques (igual que las criaturas) ------------------------------------------
+ATLAS_PX = (128, 64)  # tamaño lógico del atlas en píxeles (antes de agrandar)
+PPS = 4  # píxeles por stud
+
+
+def box(bm, center, axis, length, width, depth, tile, roll=0.0, rng=None, weights=None, bone=None):
+    """Caja orientada: 'axis' es la dirección del largo. UV en píxeles reales (4 px/stud) dentro
+    de 'tile' = (x, y, w, h) en píxeles del atlas, con desplazamiento aleatorio para que no se repita."""
+    uv = bm.loops.layers.uv.verify()
+    ax = Vector(axis).normalized()
+    side = ax.cross(Vector((0, 0, 1)))
+    if side.length < 1e-3:
+        side = Vector((1, 0, 0))
+    side.normalize()
+    side = Matrix.Rotation(roll, 3, ax) @ side
+    up = side.cross(ax).normalized()
+    hl, hw, hd = length / 2, width / 2, depth / 2
+    c = Vector(center)
+    corners = {}
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            for sz in (-1, 1):
+                v = bm.verts.new(c + ax * (sz * hl) + side * (sx * hw) + up * (sy * hd))
+                corners[(sx, sy, sz)] = v
+                if weights is not None and bone:
+                    weights.append((v, bone))
+    faces = [
+        # (esquinas en orden, ancho en studs, alto en studs)
+        ([(-1, -1, -1), (1, -1, -1), (1, -1, 1), (-1, -1, 1)], width, length),
+        ([(1, 1, -1), (-1, 1, -1), (-1, 1, 1), (1, 1, 1)], width, length),
+        ([(1, -1, -1), (1, 1, -1), (1, 1, 1), (1, -1, 1)], depth, length),
+        ([(-1, 1, -1), (-1, -1, -1), (-1, -1, 1), (-1, 1, 1)], depth, length),
+        ([(-1, -1, 1), (1, -1, 1), (1, 1, 1), (-1, 1, 1)], width, depth),
+        ([(-1, 1, -1), (1, 1, -1), (1, -1, -1), (-1, -1, -1)], width, depth),
+    ]
+    tx, ty, tw, th = tile
+    W, H = ATLAS_PX
+    for keys, fw, fh in faces:
+        f = bm.faces.new([corners[k] for k in keys])
+        pw, ph = min(fw * PPS, tw), min(fh * PPS, th)
+        ox = tx + ((rng.uniform(0, tw - pw)) if rng else 0)
+        oy = ty + ((rng.uniform(0, th - ph)) if rng else 0)
+        # Roblox/Blender: v=0 abajo; el atlas se dibuja con y hacia abajo
+        quad = [(ox, oy + ph), (ox + pw, oy + ph), (ox + pw, oy), (ox, oy)]
+        for lp, (px, py) in zip(f.loops, quad):
+            lp[uv].uv = (px / W, 1 - py / H)
