@@ -230,7 +230,10 @@ RunService.Heartbeat:Connect(function(dt)
 		if model and hum and hum.Health > 0 then
 			local stats = SpeciesStats.get(model:GetAttribute("Species") :: string)
 			local posture = model:GetAttribute("Postura")
-			if stats and posture then
+			-- Con hambre o sed total no se recupera (si no, echarse tapaba el daño de no comer).
+			local starving = (model:GetAttribute("Hambre") :: number? or 1) <= 0
+				or (model:GetAttribute("Sed") :: number? or 1) <= 0
+			if stats and posture and not starving then
 				local rate = if posture == "Durmiendo" then stats.regenSleep else stats.regenRest
 				hum.Health = math.min(hum.MaxHealth, hum.Health + rate * dt)
 			end

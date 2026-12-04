@@ -1054,20 +1054,23 @@ local function think(b: Brain)
 	score.Explorar = 0.25
 	score.Comer = if b.hunger < 0.6 then (1 - b.hunger) * 0.9 else 0
 	score.Excavar = if b.hunger < 0.85 then 0.12 else 0
-	score.Descansar = if b.energy < 0.35 then (1 - b.energy) * 0.85 else 0
-	score.Dormir = if b.energy < 0.15 then 1 else 0
+	-- Descansar (sentarse/acostarse) solo para recuperar vida o si está agotada (Lucas 2026-12-04: antes se
+	-- sentaban y paraban todo el rato: la energía cruzaba 0.35 para arriba y para abajo cada pocos segundos).
+	-- Con histéresis: empieza con poca vida (<60%) o muy cansada, y sigue hasta casi llena. Solo si comió y
+	-- tomó (sin eso la vida no vuelve y se quedaría echada para siempre).
+	local fed = b.hunger > 0.4 and b.thirst > 0.4
+	local needRest = (fed and hurt(b, 0.6)) or b.energy < 0.15
+	local keepRest = b.behavior == "Descansar" and ((fed and hurt(b, 0.95)) or b.energy < 0.9)
+	score.Descansar = if needRest then 0.7 elseif keepRest then 0.6 else 0
+	score.Dormir = if b.energy < 0.05 then 1 else 0
 	score.Beber = if b.thirst < 0.5 then (1 - b.thirst) * 0.95 else 0
 	local meat = SpeciesStats.eatsMeat(b.stats)
 	if meat and not ai.graze then
 		score.Comer = 0 -- carnívoras y omnívoras no pastan ni sacan comida de la tierra (Picón sí pasta)
 		score.Excavar = if b.hunger < 0.85 and b.style == "Enterrador" then 0.08 else 0
 	end
-	-- Sedentaria: le gusta quedarse quieta aunque no esté cansada.
-	if ai.restBias and b.energy < 0.95 then
-		score.Descansar += ai.restBias * (if b.behavior == "Descansar" then 1.6 else 1)
-	end
-	-- De noche las diurnas duermen (cerca de casa); Grieta caza más de noche.
-	if night and not ai.hunter and b.energy < 0.9 then
+	-- De noche las diurnas duermen toda la noche; las nocturnas (Grieta) no: cazan.
+	if night and not ai.nocturnal then
 		score.Dormir = math.max(score.Dormir, 0.75)
 	end
 	-- Carnívoras: comen carroña; después de una comida grande reposan.
@@ -1081,9 +1084,6 @@ local function think(b: Brain)
 		if corpse then
 			score.Carrona = 0.35 + (1 - b.hunger) -- carne gratis: más tentadora que cazar
 		end
-	end
-	if meat and now - b.fullAt < 60 then
-		score.Descansar += 0.5
 	end
 	-- Grupo: una adulta vigila mientras las demás comen o descansan.
 	if adult and g and #g.members >= 2 and ai.social ~= "Solitaria" then
@@ -1134,12 +1134,9 @@ local function think(b: Brain)
 		local d = flat(leader.root.Position - pos).Magnitude
 		local keep = (if isYoung(b) then 6 else 12) * (0.5 + 0.5 * leader.scale)
 		score.Seguir = math.clamp((d - keep) / keep, 0, 1) * 0.9
-		-- Imitar al líder: si descansa o duerme, el grupo también (cada una cuando termina lo suyo).
-		local lb = leader.behavior
-		if lb == "Dormir" then
+		-- Imitar al líder: si duerme, el grupo también (sentarse a descansar es de cada una, según su vida).
+		if leader.behavior == "Dormir" then
 			score.Dormir = math.max(score.Dormir, 0.7)
-		elseif lb == "Descansar" then
-			score.Descansar = math.max(score.Descansar, 0.6)
 		end
 	end
 	if threatNear then
@@ -1226,12 +1223,12 @@ local function think(b: Brain)
 		end
 		b.speed = 0
 	elseif best == "Descansar" then
+		-- Un rato largo seguido (no se para y se vuelve a echar a los pocos segundos).
+		if now - b.since < 0.1 then
+			b.until_ = now + b.rng:NextNumber(20, 40)
+		end
 		-- Las que se entierran descansan quietas en el lugar (antes se enterraban y desenterraban a cada rato).
-		if b.stats.burrow then
-			if now - b.since < 0.1 then
-				b.until_ = now + b.rng:NextNumber(15, 35)
-			end
-		else
+		if not b.stats.burrow then
 			setPosture(b, "Acostado")
 		end
 		b.target, b.speed = nil, 0
@@ -1341,17 +1338,21 @@ local function updateNeeds(b: Brain, dt: number)
 	elseif posture == "Acostado" or posture == "Enterrado" or (b.behavior == "Descansar" and b.cur < 0.5) then
 		b.energy = math.min(1, b.energy + dt / 45)
 	else
-		b.energy = math.max(0, b.energy - dt / (if running then 90 else 300))
+		b.energy = math.max(0, b.energy - dt / (if running then 150 else 600))
 	end
-	-- Ya descansada: se levanta sola (si no la retiene el grupo).
-	if (b.behavior == "Descansar" or b.behavior == "Dormir") and b.energy > 0.95 then
+	-- Ya descansada: se levanta sola. Dormida de noche (diurna) sigue durmiendo hasta que amanece; descansando,
+	-- hasta tener la vida casi llena (si comió y tomó) y pasado su rato.
+	local night = Lighting:GetAttribute("Noche") == true
+	if b.behavior == "Dormir" and b.energy > 0.95 then
 		local leader = b.group and b.group.leader
-		local leaderRests = leader and leader ~= b and (leader.behavior == "Descansar" or leader.behavior == "Dormir")
-		local night = Lighting:GetAttribute("Noche") == true
-		if not leaderRests and not (b.stats.burrow and b.behavior == "Dormir" and night) then
-			if not (b.stats.burrow and b.behavior == "Descansar" and os.clock() < b.until_) then
-				startBehavior(b, "Explorar")
-			end
+		local leaderSleeps = leader and leader ~= b and leader.behavior == "Dormir"
+		if not leaderSleeps and not (night and not b.ai.nocturnal) then
+			startBehavior(b, "Explorar")
+		end
+	elseif b.behavior == "Descansar" and b.energy > 0.9 and os.clock() >= b.until_ then
+		local fed = b.hunger > 0.4 and b.thirst > 0.4
+		if not (fed and hurt(b, 0.95)) then
+			startBehavior(b, "Explorar")
 		end
 	end
 end
@@ -1459,10 +1460,10 @@ local function life(b: Brain, dt: number)
 	-- Las omnívoras que no cazan (Hermitaño) dependen de la carroña que haya: por ahora no mueren de hambre
 	-- (provisorio hasta modelar la comida).
 	if b.hunger <= 0 and not (b.stats.diet == "Omnivoro" and not b.ai.hunter) then
-		delta -= maxHp / 150 -- muerta de hambre: ~2.5 min hasta morir
+		delta -= maxHp / 300 -- sin comida la vida baja despacio: ~5 min (sin agua igual; las dos, ~2.5)
 	end
 	if b.thirst <= 0 then
-		delta -= maxHp / 110
+		delta -= maxHp / 300
 	end
 	if b.hunger > 0.4 and b.thirst > 0.4 then
 		local posture = m:GetAttribute("Postura")
