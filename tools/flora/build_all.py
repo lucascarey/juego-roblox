@@ -25,6 +25,14 @@ VARIANTES = {
     "higuera.py": ("Higuera", [("A", 2.05, 31), ("B", 2.35, 32), ("C", 2.65, 33)]),  # ~70 / 80 / 90
 }
 
+# plantas: un solo script con FLORA_TIPO
+PLANTAS = {
+    "platanera": ("Platanera", [("A", 0.85, 101), ("B", 1.0, 102), ("C", 1.15, 103)]),
+    "helecho": ("Helecho", [("A", 0.85, 111), ("B", 1.0, 112), ("C", 1.2, 113)]),
+    "aloe": ("Aloe", [("A", 0.8, 121), ("B", 1.0, 122), ("C", 1.25, 123)]),
+    "oreja": ("OrejaElefante", [("A", 0.85, 131), ("B", 1.0, 132), ("C", 1.15, 133)]),
+}
+
 prev_dir = sys.argv[1] if len(sys.argv) > 1 else None
 for script, (name, vs) in VARIANTES.items():
     for suf, esc, seed in vs:
@@ -33,6 +41,15 @@ for script, (name, vs) in VARIANTES.items():
         if prev_dir:
             cmd.append(os.path.join(prev_dir, f"{name}_{suf}.png"))
         env = dict(os.environ, FLORA_ESCALA=str(esc), FLORA_SEMILLA=str(seed))
+        res = subprocess.run(cmd, env=env, capture_output=True, text=True)
+        alto = [ln for ln in res.stdout.splitlines() if ln.startswith(("ALTO", "TRIS"))]
+        print(name, suf, " | ".join(alto) if res.returncode == 0 else res.stderr[-800:])
+
+for tipo, (name, vs) in PLANTAS.items():
+    for suf, esc, seed in vs:
+        out = os.path.join(ROOT, "assets", "flora", f"{name}_{suf}.fbx")
+        cmd = [sys.executable, os.path.join(HERE, "plantas.py"), out]
+        env = dict(os.environ, FLORA_TIPO=tipo, FLORA_ESCALA=str(esc), FLORA_SEMILLA=str(seed))
         res = subprocess.run(cmd, env=env, capture_output=True, text=True)
         alto = [ln for ln in res.stdout.splitlines() if ln.startswith(("ALTO", "TRIS"))]
         print(name, suf, " | ".join(alto) if res.returncode == 0 else res.stderr[-800:])

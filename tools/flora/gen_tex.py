@@ -195,6 +195,11 @@ def main():
         ],
         37,
     )
+    # plantas: sólo hojas (los tallos usan el tono oscuro del mismo atlas)
+    texturas("platanera", [(70, 128, 48), (96, 152, 58), (44, 90, 34), (126, 176, 74)], [], 41)
+    texturas("helecho", [(92, 140, 50), (118, 162, 60), (62, 108, 40), (146, 184, 80)], [], 43)
+    texturas("aloe", [(98, 146, 96), (124, 168, 112), (66, 108, 70), (150, 186, 130)], [], 47)
+    texturas("oreja", [(46, 100, 46), (64, 124, 56), (30, 70, 34), (88, 146, 72)], [], 53)
     print("ok")
 
 
