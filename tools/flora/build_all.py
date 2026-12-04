@@ -18,6 +18,7 @@ VARIANTES = {
     # especie: [(sufijo, escala, semilla)]  -> altura aproximada
     "pino_pinonero.py": ("PinoPinonero", [("A", 1.7, 3), ("B", 1.95, 4), ("C", 2.25, 5)]),  # ~80 / 90 / 105
     "drago.py": ("Drago", [("A", 1.85, 21), ("B", 2.2, 22), ("C", 2.55, 23)]),  # ~62 / 72 / 85
+    "higuera.py": ("Higuera", [("A", 2.05, 31), ("B", 2.35, 32), ("C", 2.65, 33)]),  # ~70 / 80 / 90
 }
 
 prev_dir = sys.argv[1] if len(sys.argv) > 1 else None

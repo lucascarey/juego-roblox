@@ -59,6 +59,22 @@ def corteza_lisa(img, ox, oy, base, r):
         img.putpixel((ox + x, oy + y), clamp([v * 1.2 for v in base]))
 
 
+def corteza_fibrosa(img, ox, oy, base, r):
+    """Corteza de higuera: fibras verticales finas (raíces aéreas soldadas al tronco)."""
+    for x in range(64):
+        col = r.uniform(-14, 14)
+        for y in range(32):
+            img.putpixel((ox + x, oy + y), clamp([v + col + r.uniform(-5, 5) for v in base]))
+    for _ in range(14):
+        x = r.randrange(64)
+        for y in range(32):
+            img.putpixel((ox + x, oy + y), clamp([v * 0.7 for v in base]))
+    for _ in range(10):
+        x, y = r.randrange(64), r.randrange(32)
+        for dx in range(r.randint(2, 4)):
+            img.putpixel((ox + (x + dx) % 64, oy + y), clamp([v * 0.75 for v in base]))
+
+
 def corteza(img, ox, oy, base, crack, r):
     # placas verticales separadas por grietas (pino piñonero)
     for y in range(32):
@@ -116,6 +132,16 @@ def main():
             lambda img, x, y, r: corteza_lisa(img, x, y, (96, 50, 32), r),
         ],
         9,
+    )
+    # higuera: verde más vivo y corteza gris-marrón fibrosa
+    texturas(
+        "higuera",
+        [(62, 112, 40), (82, 134, 50), (40, 82, 30), (104, 150, 60)],
+        [
+            lambda img, x, y, r: corteza_fibrosa(img, x, y, (128, 104, 84), r),
+            lambda img, x, y, r: corteza_fibrosa(img, x, y, (92, 74, 60), r),
+        ],
+        13,
     )
     print("ok")
 
