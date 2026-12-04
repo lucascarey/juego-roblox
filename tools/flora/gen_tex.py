@@ -185,6 +185,16 @@ def main():
         ],
         29,
     )
+    # pino silvestre: verde azulado, corteza de arriba naranja y de abajo marrón oscuro en placas
+    texturas(
+        "silvestre",
+        [(50, 98, 62), (66, 118, 72), (34, 72, 44), (86, 136, 84)],
+        [
+            lambda img, x, y, r: corteza(img, x, y, (198, 120, 62), (132, 72, 38), r),
+            lambda img, x, y, r: corteza(img, x, y, (86, 54, 38), (40, 28, 22), r),
+        ],
+        37,
+    )
     print("ok")
 
 
