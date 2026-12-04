@@ -6,3 +6,4 @@ build/
 *.rbxlx.lock
 sourcemap.json
 assets/models/*.glb
+__pycache__/
