@@ -18,6 +18,11 @@ return {
 		Picon = "rbxassetid://120433246924014", -- atlas con pico oscuro y torso largo
 		HuevoPicon = "rbxassetid://80878897623521",
 	},
+	-- Presas: 5 atlas por especie (skins de color; tools/creatures.py SALTON_SKINS / HOCIQUIN_SKINS), en orden.
+	Skins = {
+		Salton = {} :: { string },
+		Hociquin = {} :: { string },
+	},
 	-- 16 px por tile; 4 studs por tile = 4 px por stud, la misma escala en todas las piezas.
 	STUDS_PER_TILE = 4,
 }

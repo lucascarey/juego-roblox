@@ -25,7 +25,7 @@ local function mirrored(base: PartDef, out: { PartDef })
 end
 
 -- Convierte una especie exportada por tools/creatures.py (JSON) al formato del builder.
-local function fromData(data: any, atlas: string): SpeciesDef
+local function fromData(data: any, atlas: string?): SpeciesDef
 	local function v3(t: { number }?): Vector3?
 		return if t then Vector3.new(t[1], t[2], t[3]) else nil
 	end
@@ -259,7 +259,19 @@ local function serpentino(): SpeciesDef
 	}
 end
 
+-- Presas (Lucas 2026-12-04): varias skins de color; cada individuo sale con una al azar (CreatureBuilder).
+-- Sin atlas subido todavía, se arma con los colores lisos de la paleta.
+local function withSkins(def: SpeciesDef, skins: { string }?): SpeciesDef
+	if skins and #skins > 0 then
+		def.atlas = skins[1]
+		def.skins = skins
+	end
+	return def
+end
+
 return {
+	Salton = withSkins(fromData(require(script.Parent.Data.Salton) :: any, nil), Textures.Skins.Salton),
+	Hociquin = withSkins(fromData(require(script.Parent.Data.Hociquin) :: any, nil), Textures.Skins.Hociquin),
 	Cuadrupedo = fromData(require(script.Parent.Data.Cuadrupedo) :: any, Textures.Atlas.Cuadrupedo),
 	Musgo = fromData(require(script.Parent.Data.Musgo) :: any, Textures.Atlas.Musgo),
 	HuevoMusgo = fromData(require(script.Parent.Data.HuevoMusgo) :: any, Textures.Atlas.HuevoMusgo),

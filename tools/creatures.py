@@ -172,14 +172,18 @@ def _materials(rng, w, h, face, skin):
     return m
 
 
-def build_atlas(species):
+def build_atlas(species, out_name=None):
+    """out_name: otro nombre de archivo (skins: mismo empaquetado y pintura, otras rampas de color)."""
+    pps = species.get("pps", PPS)  # las presas, chiquitas, usan más píxeles por stud (si no, caras de 1-2 px)
+    atlas_w = species.get("atlasW", ATLAS_W)
+    upscale = species.get("upscale", UPSCALE)  # Roblox acepta hasta 1024 px por lado
     rng = random.Random(species["seed"])
     rects = []  # (part, face, w_px, h_px)
     for p in species["parts"]:
         if p["neon"] or p["flat"]:
             continue
         for face, (du, dv) in face_dims(p["size"]).items():
-            w, h = max(1, round(du * PPS)), max(1, round(dv * PPS))
+            w, h = max(1, round(du * pps)), max(1, round(dv * pps))
             rects.append((p, face, w, h))
 
     # Empaquetado en estantes, con 1 px de margen.
@@ -187,7 +191,7 @@ def build_atlas(species):
     x = y = shelf_h = 0
     placed = []
     for p, face, w, h in rects:
-        if x + w + 1 > ATLAS_W:
+        if x + w + 1 > atlas_w:
             x, y, shelf_h = 0, y + shelf_h + 1, 0
         placed.append((p, face, w, h, x, y))
         x += w + 1
@@ -195,7 +199,7 @@ def build_atlas(species):
     atlas_h = y + shelf_h
     atlas_h = 1 << math.ceil(math.log2(max(atlas_h, 1)))
 
-    img = Image.new("RGB", (ATLAS_W, atlas_h), tuple(species["ramps"]["dark"][1]))  # el borde que se cuele queda como contorno oscuro
+    img = Image.new("RGB", (atlas_w, atlas_h), tuple(species["ramps"]["dark"][1]))  # el borde que se cuele queda como contorno oscuro
     for p, face, w, h, ox, oy in placed:
         ramp = species["ramps"][p["ramp"]]
         grid = paint_face(rng, w, h, face, len(ramp), p.get("pattern", "mottled"))
@@ -221,12 +225,12 @@ def build_atlas(species):
             for gx in range(w):
                 r = ramps[mats[gy][gx]] if mats else ramp
                 img.putpixel((ox + gx, oy + gy), tuple(r[grid[gy][gx]]))
-        p.setdefault("faces", {})[face] = [ox / PPS, oy / PPS, w / PPS, h / PPS]
+        p.setdefault("faces", {})[face] = [ox / pps, oy / pps, w / pps, h / pps]
 
-    out = ROOT / "assets" / "textures" / f"{species['name']}_atlas.png"
+    out = ROOT / "assets" / "textures" / f"{out_name or species['name']}_atlas.png"
     out.parent.mkdir(parents=True, exist_ok=True)
-    img.resize((ATLAS_W * UPSCALE, atlas_h * UPSCALE), Image.NEAREST).save(out)
-    return out, (ATLAS_W / PPS, atlas_h / PPS)
+    img.resize((atlas_w * upscale, atlas_h * upscale), Image.NEAREST).save(out)
+    return out, (atlas_w / pps, atlas_h / pps)
 
 
 def apply_scale(species):
@@ -280,6 +284,7 @@ def export(species):
         "name": species["name"],
         "atlasStuds": list(atlas_studs),
         "babySize": species.get("babySize", 0.4),
+        **({"pps": species["pps"]} if "pps" in species else {}),
         "palette": {k: v[len(v) // 2] for k, v in species["ramps"].items()} | species.get("solids", {}),
         "parts": species["parts"],
     }
@@ -1018,6 +1023,202 @@ def huevo_picon():
 
 
 
+# ------------------------------------------------------------------------------------------------
+# Presas (Lucas 2026-12-04): fauna chica no jugable, cobarde. Sin huevo ni cría: aparecen adultas. Cada una con
+# 5 skins de color (mismo atlas empaquetado, otras rampas). Diseñadas en "unidades de planilla" y escaladas
+# (scale) a un poco menos que una cría de Musgo. Más píxeles por stud (pps) para que las caras chicas tengan
+# detalle como las demás especies.
+
+
+def ramp(c, step=(16, 16, 16)):
+    """Rampa de 5 tonos alrededor de un color medio (de oscuro a claro)."""
+    return [tuple(max(0, min(255, c[i] + (k - 2) * step[i])) for i in range(3)) for k in range(5)]
+
+
+def salton_skin(body, belly, spine, leg, red, ear):
+    return {"body": ramp(body), "belly": ramp(belly, (12, 12, 10)), "spine": ramp(spine, (12, 14, 10)),
+            "leg": ramp(leg, (10, 12, 10)), "red": ramp(red), "ear": ramp(ear, (10, 10, 10)),
+            "dark": [(14, 14, 22), (20, 20, 30), (26, 26, 38), (34, 34, 46), (42, 42, 54)]}
+
+
+# Rampas un poco más oscuras y cálidas que la referencia: con la luz de Roblox los colores se aclaran.
+SALTON_SKINS = [
+    # 1. Naranja como la referencia: panza amarilla, púas verde musgo, patas verde oscuro, rojizo abajo.
+    salton_skin((222, 118, 30), (236, 196, 60), (82, 112, 44), (62, 84, 60), (196, 72, 34), (236, 170, 150)),
+    # 2. Arena: beige con panza crema, púas oliva.
+    salton_skin((196, 156, 98), (232, 214, 170), (112, 116, 56), (98, 84, 64), (170, 120, 76), (230, 190, 170)),
+    # 3. Gris azulado con panza blanca y púas pizarra.
+    salton_skin((112, 124, 144), (210, 214, 218), (64, 78, 96), (58, 64, 78), (90, 98, 120), (214, 176, 180)),
+    # 4. Óxido: rojizo con panza naranja clara y púas marrones.
+    salton_skin((170, 72, 44), (230, 164, 100), (100, 64, 36), (72, 52, 40), (138, 48, 34), (226, 150, 140)),
+    # 5. Chocolate con panza canela y púas verde oscuro.
+    salton_skin((102, 66, 44), (196, 150, 100), (56, 84, 46), (54, 44, 36), (84, 50, 34), (210, 160, 150)),
+]
+
+
+def salton():
+    """Presa bípeda (referencia de Lucas, 2026-12-04): salta con las dos patas juntas como un canguro. Torso
+    inclinado hacia arriba (~30° de la vertical), cabeza horizontal con hocico corto y ojos negros grandes, dos
+    orejas largas y rectas con el interior claro (se animan como antenas: resorte), bracitos recogidos contra
+    el pecho, panza amarilla, patas traseras grandes (muslo adelante, caña atrás, pie largo plano con tres
+    dedos), cola gruesa de contrapeso que baja hacia el suelo y púas verdes de la nuca a la punta de la cola."""
+    P = []
+    P.append(part("Rear", "Root", (2.4, 2.4, 2.4), (0, 4.0, 0.2), ramp="body", skin=dict(belly=0.25)))
+    # Pecho: sube desde la cadera inclinado hacia adelante (rot X negativo = la punta de arriba va adelante).
+    P.append(part("Chest", "Rear", (2.1, 3.0, 2.0), (0, 0.7, -0.5), pivot=(0, -1.4, 0.1), rot=(-30, 0, 0)))
+    P.append(part("Belly", "Chest", (1.5, 2.4, 0.12), (0, -0.15, -1.03), ramp="belly"))
+    P.append(part("BellyLow", "Rear", (1.7, 1.4, 0.12), (0, -0.2, -1.23), ramp="belly"))
+    P.append(part("Neck1", "Chest", (1.3, 1.2, 1.2), (0, 1.45, -0.15), pivot=(0, -0.5, 0), rot=(-12, 0, 0)))
+    P.append(part("Head", "Neck1", (1.7, 1.5, 1.8), (0, 0.55, -0.15), pivot=(0, -0.55, 0.3), rot=(42, 0, 0)))
+    P.append(part("Snout", "Head", (1.2, 0.95, 1.0), (0, -0.25, -0.9), pivot=(0, 0, 0.5)))
+    P.append(part("Nose", "Snout", (0.7, 0.3, 0.1), (0, 0.15, -0.52), ramp="red", flat=True))
+    P.append(part("Mouth", "Snout", (0.8, 0.1, 0.1), (0, -0.22, -0.52), ramp="dark", flat=True))
+    # Ojos negros grandes con un brillo blanco chico (pintado, no luz).
+    mirrored(part("Eye", "Head", (0.1, 0.7, 0.7), (0.86, 0.15, -0.25), ramp="dark", flat=True), P)
+    mirrored(part("EyeHi", "Eye*", (0.04, 0.2, 0.2), (0.04, 0.15, -0.12), ramp="white", flat=True), P)
+    # Orejas: dos tramos (base y punta), hacia arriba y un poco atrás y abiertas; interior claro adelante.
+    mirrored(part("Ant1", "Head", (0.45, 1.4, 0.32), (0.5, 0.7, 0.45), pivot=(0, -0.65, 0), rot=(10, 0, -8)), P)
+    mirrored(part("Ant2", "Ant1*", (0.4, 1.4, 0.3), (0, 0.7, 0), pivot=(0, -0.65, 0), rot=(4, 0, 0)), P)
+    mirrored(part("EarIn1", "Ant1*", (0.26, 1.1, 0.04), (0, 0.05, -0.17), ramp="ear", flat=True), P)
+    mirrored(part("EarIn2", "Ant2*", (0.22, 1.1, 0.04), (0, -0.05, -0.16), ramp="ear", flat=True), P)
+    # Bracitos recogidos contra el pecho (no caminan): brazo, antebrazo hacia adelante y mano oscura.
+    mirrored(part("ArmU", "Chest", (0.45, 1.0, 0.5), (0.9, 0.0, -1.0), pivot=(0, 0.4, 0), rot=(35, 0, 0)), P)
+    mirrored(part("ArmL", "ArmU*", (0.4, 0.8, 0.42), (0, -0.45, 0), pivot=(0, 0.35, 0), rot=(-20, 0, 0), ramp="leg"), P)
+    mirrored(part("Hand", "ArmL*", (0.5, 0.3, 0.45), (0, -0.4, -0.05), pivot=(0, 0.1, 0), ramp="leg", pattern="solid"), P)
+    # Patas traseras de saltador: muslo grande hacia adelante, caña hacia atrás, pie largo plano y tres dedos.
+    mirrored(part("LegBU", "Rear", (1.0, 2.2, 1.7), (0.95, -0.6, -0.2), pivot=(0, 0.8, 0), rot=(32, 0, 0)), P)
+    mirrored(part("LegBL", "LegBU*", (0.6, 2.2, 0.65), (0, -1.0, 0.15), pivot=(0, 1.0, 0), rot=(-68, 0, 0), ramp="leg"), P)
+    mirrored(part("Foot", "LegBL*", (0.85, 0.4, 1.9), (0, -1.05, 0), pivot=(0, 0.1, 0.65), rot=(36, 0, 0), ramp="leg"), P)
+    for j, x in enumerate((-0.27, 0, 0.27), 1):
+        mirrored(part(f"Toe{j}", "Foot*", (0.24, 0.26, 0.55), (x, -0.07, -1.05), pivot=(0, 0, 0.25), ramp="leg",
+                      pattern="solid"), P)
+    # Cola gruesa de contrapeso: baja hacia el suelo y la punta sube apenas.
+    prev, plen = "Rear", 2.4
+    sizes = ((1.7, 1.6, 1.6), (1.4, 1.3, 1.6), (1.1, 1.0, 1.5), (0.85, 0.75, 1.4), (0.6, 0.5, 1.3))
+    for i, (w, h, ln) in enumerate(sizes, 1):
+        P.append(part(f"Tail{i}", prev, (w, h, ln), (0, -0.3 if i == 1 else 0, plen / 2), pivot=(0, 0, -ln / 2),
+                      rot=((30, 10, 6, 0, -8)[i - 1], 0, 0), skin=dict(belly=0.3), ramp="body"))
+        prev, plen = f"Tail{i}", ln
+    # Rojizo en el anca y la punta de la cola (como la referencia): bloques planos pintados encima.
+    # Rojizo abajo del muslo (como la referencia): una franja plana pintada encima.
+    mirrored(part("Patch", "LegBU*", (0.06, 0.7, 1.5), (0.52, -0.7, 0.05), ramp="red"), P)
+    # Púas verdes: nuca, espalda del pecho (que mira atrás), cadera y cola.
+    spikes = (("Head", (0, 0.8, 0.35), 0.4, 15), ("Neck1", (0, 0.4, 0.62), 0.42, 50),
+              ("Chest", (0, 0.9, 1.02), 0.5, 60), ("Chest", (0, 0.1, 1.02), 0.52, 60), ("Chest", (0, -0.7, 1.02), 0.52, 60),
+              ("Rear", (0, 1.2, 0.6), 0.5, 20), ("Tail1", (0, 0.8, 0), 0.45, 10), ("Tail2", (0, 0.65, 0), 0.4, 10),
+              ("Tail3", (0, 0.5, 0), 0.34, 10), ("Tail4", (0, 0.38, 0), 0.28, 10), ("Tail5", (0, 0.25, 0.1), 0.22, 10))
+    for i, (parent, pos, sz, tilt) in enumerate(spikes, 1):
+        P.append(part(f"Spike{i}", parent, (0.32, sz, sz * 1.1), pos, pivot=(0, -sz / 2, 0), rot=(tilt, 0, 0),
+                      ramp="spine"))
+    return {
+        "name": "Salton",
+        "seed": 61,
+        "scale": 0.3,
+        "pps": 12,
+        "atlasW": 256,
+        "upscale": 4,
+        "babySize": 1,
+        "ramps": SALTON_SKINS[0],
+        "solids": {"white": (236, 236, 236)},
+        "parts": P,
+    }
+
+
+def hociquin_skin(body, plate, moss, grass, nose, leg):
+    return {"body": ramp(body, (12, 14, 14)), "plate": ramp(plate, (12, 14, 14)), "moss": ramp(moss, (12, 14, 8)),
+            "grass": ramp(grass, (10, 12, 6)), "nose": ramp(nose, (10, 10, 12)), "leg": ramp(leg, (12, 14, 14)),
+            "dark": [(14, 16, 24), (20, 22, 32), (26, 28, 40), (34, 36, 48), (42, 44, 56)]}
+
+
+HOCIQUIN_SKINS = [
+    # 1. Verde azulado como la referencia, musgo amarillo verdoso, hocico azul oscuro.
+    hociquin_skin((92, 160, 150), (110, 176, 166), (126, 136, 52), (110, 120, 40), (60, 76, 110), (84, 150, 140)),
+    # 2. Caqui con musgo verde oscuro.
+    hociquin_skin((150, 140, 96), (168, 158, 112), (82, 112, 44), (70, 92, 34), (84, 70, 56), (138, 128, 88)),
+    # 3. Gris pizarra con musgo verde claro.
+    hociquin_skin((108, 116, 124), (126, 134, 142), (120, 160, 70), (90, 120, 50), (52, 56, 70), (98, 106, 114)),
+    # 4. Terracota con musgo oliva.
+    hociquin_skin((168, 96, 70), (186, 114, 84), (124, 132, 50), (96, 104, 40), (90, 52, 44), (154, 88, 64)),
+    # 5. Verde bosque oscuro con musgo dorado.
+    hociquin_skin((60, 104, 74), (74, 122, 88), (150, 134, 56), (120, 110, 40), (40, 54, 60), (54, 96, 68)),
+]
+
+
+def hociquin():
+    """Presa cuadrúpeda (referencia de Lucas, 2026-12-04): baja y horizontal, cabeza baja con un hocico largo
+    y fino que termina en punta oscura, ojos negros. Lomo cubierto de placas superpuestas (tejas que suben hacia
+    atrás y bajan por los costados) con musgo y brotes de pasto, patas cortas con dedos, cola larga segmentada
+    que baja y se curva hacia arriba y a un costado al final."""
+    plate_skin = dict(moss=0.5, mossTop=False, bevel=True)
+    P = []
+    P.append(part("Rear", "Root", (2.6, 2.0, 2.4), (0, 2.6, 1.0), skin=dict(belly=0.3)))
+    P.append(part("Chest", "Rear", (2.5, 2.0, 2.4), (0, -0.05, -1.2), pivot=(0, 0, 1.2), skin=dict(belly=0.3)))
+    P.append(part("Neck1", "Chest", (1.6, 1.4, 1.1), (0, 0.0, -1.2), pivot=(0, 0, 0.55), rot=(-14, 0, 0), skin=dict(belly=0.35)))
+    P.append(part("Head", "Neck1", (1.7, 1.5, 1.5), (0, -0.05, -0.55), pivot=(0, 0, 0.75), rot=(-8, 0, 0), skin=dict(belly=0.3)))
+    # Hocico largo que se afina en tres tramos y la punta oscura.
+    P.append(part("Snout", "Head", (1.1, 0.9, 1.3), (0, -0.25, -0.75), pivot=(0, 0, 0.65), rot=(-6, 0, 0), skin=dict(belly=0.35)))
+    P.append(part("Snout2", "Snout", (0.8, 0.65, 1.2), (0, -0.08, -0.65), pivot=(0, 0, 0.6), rot=(-6, 0, 0), skin=dict(belly=0.35)))
+    P.append(part("SnoutTip", "Snout2", (0.5, 0.45, 0.8), (0, -0.06, -0.6), pivot=(0, 0, 0.4), rot=(-8, 0, 0), ramp="nose"))
+    mirrored(part("Eye", "Head", (0.1, 0.55, 0.55), (0.86, 0.2, -0.2), ramp="dark", flat=True), P)
+    mirrored(part("EyeHi", "Eye*", (0.04, 0.16, 0.16), (0.04, 0.12, -0.1), ramp="white", flat=True), P)
+    # Patas cortas: muslo y caña, pie con tres dedos.
+    for f, parent, x, z, (uw, uh, ud) in (("F", "Chest", 0.95, -0.3, (0.8, 1.1, 0.8)), ("B", "Rear", 1.0, 0.3, (0.9, 1.2, 1.0))):
+        mirrored(part(f"Leg{f}U", parent, (uw, uh, ud), (x, -0.8, z), pivot=(0, 0.45, 0), ramp="leg"), P)
+        mirrored(part(f"Leg{f}L", f"Leg{f}U*", (0.62, 1.0, 0.65), (0, -0.55, 0), pivot=(0, 0.45, 0), ramp="leg"), P)
+        mirrored(part(f"Foot{f}", f"Leg{f}L*", (0.85, 0.3, 0.95), (0, -0.5, -0.1), pivot=(0, 0.1, 0), ramp="leg"), P)
+        for j, tx in enumerate((-0.25, 0, 0.25), 1):
+            mirrored(part(f"Toe{f}{j}", f"Foot{f}*", (0.2, 0.22, 0.32), (tx, -0.04, -0.58), pivot=(0, 0, 0.12),
+                          ramp="leg", pattern="solid"), P)
+    # Cola larga segmentada (placas en anillos): baja, sigue derecha y al final sube y gira a un costado.
+    prev, plen = "Rear", 2.4
+    sizes = ((1.2, 1.1, 1.1), (1.0, 0.9, 1.05), (0.85, 0.78, 1.0), (0.7, 0.65, 0.95), (0.56, 0.52, 0.9), (0.44, 0.4, 0.85))
+    for i, (w, h, ln) in enumerate(sizes, 1):
+        P.append(part(f"Tail{i}", prev, (w, h, ln), (0, -0.2 if i == 1 else 0, plen / 2), pivot=(0, 0, -ln / 2),
+                      rot=((28, 12, 0, -12, -22, -28)[i - 1], (0, 0, 8, 14, 18, 20)[i - 1], 0),
+                      skin=dict(bevel=True, belly=0.25)))
+        prev, plen = f"Tail{i}", ln
+    # Placas del lomo: tejas anchas que suben hacia atrás (cada una tapa la base de la siguiente) y bajan por los
+    # costados con dos aletas. La más alta en la cadera, como la referencia.
+    plates = (("Chest", -0.9, 1.05, 1.5, 2.9), ("Chest", 0.35, 1.25, 1.7, 3.0), ("Rear", -0.75, 1.35, 1.8, 3.1),
+              ("Rear", 0.45, 1.3, 1.7, 3.0), ("Rear", 1.35, 0.95, 1.4, 2.7), ("Neck1", -0.1, 0.8, 1.1, 2.0))
+    for i, (parent, z, y, ln, w) in enumerate(plates, 1):
+        P.append(part(f"Plate{i}", parent, (w, 0.35, ln), (0, y, z), rot=(-26, 0, 0), ramp="plate", skin=plate_skin))
+        mirrored(part(f"PlateSide{i}", f"Plate{i}", (0.3, 1.3 if i < 6 else 0.9, ln * 0.95), (w / 2 - 0.05, -0.05, 0),
+                      pivot=(0, 0.6 if i < 6 else 0.4, 0), rot=(0, 0, 28), ramp="plate", skin=plate_skin), P)
+    # Brotes de pasto sobre las placas: tallos finos de dos tramos que el animador no conoce (quedan fijos).
+    sprouts = (("Plate1", (0.6, 0.15, 0.1), -10), ("Plate2", (-0.7, 0.15, -0.2), 12), ("Plate2", (0.4, 0.15, 0.4), -6),
+               ("Plate3", (0.1, 0.15, 0.0), 8), ("Plate4", (-0.5, 0.15, 0.3), -12), ("Plate4", (0.8, 0.15, -0.3), 10),
+               ("Plate6", (0.3, 0.15, 0.0), -8))
+    for i, (parent, pos, roll) in enumerate(sprouts, 1):
+        P.append(part(f"Sprout{i}", parent, (0.1, 0.55, 0.1), pos, pivot=(0, -0.27, 0), rot=(-20, 0, roll), ramp="grass",
+                      pattern="solid"))
+        P.append(part(f"SproutTip{i}", f"Sprout{i}", (0.08, 0.4, 0.08), (0, 0.27, 0), pivot=(0, -0.2, 0),
+                      rot=(-25, 0, roll), ramp="grass", pattern="solid"))
+    return {
+        "name": "Hociquin",
+        "seed": 71,
+        "scale": 0.32,
+        "pps": 12,
+        "atlasW": 256,
+        "upscale": 4,
+        "babySize": 1,
+        "ramps": HOCIQUIN_SKINS[0],
+        "solids": {"white": (236, 236, 236)},
+        "parts": P,
+    }
+
+
+def export_skins(species, skins):
+    """Exporta la especie con la primera skin y después un atlas más por cada skin (mismo empaquetado)."""
+    species["ramps"] = skins[0]
+    export(species)
+    for i, ramps in enumerate(skins, 1):
+        species["ramps"] = ramps
+        out, _ = build_atlas(species, f"{species['name']}_skin{i}")
+        print("  skin", i, out.name)
+
+
+
 if __name__ == "__main__":
     export(cuadrupedo())
     export(musgo())
@@ -1030,3 +1231,5 @@ if __name__ == "__main__":
     export(huevo_vigia())
     export(picon())
     export(huevo_picon())
+    export_skins(salton(), SALTON_SKINS)
+    export_skins(hociquin(), HOCIQUIN_SKINS)

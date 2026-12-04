@@ -510,6 +510,8 @@ function CreatureAnimator.new(model: Model)
 	self.lieTuck = stats ~= nil and stats.lieTuck == true
 	-- Picón: quieta se para en las traseras (con el cuerpo levantado y los brazos doblados); camina en cuatro.
 	self.uprightSp = stats ~= nil and stats.idleUpright == true
+	-- Saltón (presa, Lucas 2026-12-04): avanza a saltos con las dos patas juntas, como un canguro.
+	self.hop = stats ~= nil and stats.hop == true
 	self.upright = newSpring()
 	-- Nado (Swim.luau): perfil de la especie y estado.
 	self.swimProf = Swim.profile(model)
@@ -664,11 +666,23 @@ function CreatureAnimator:_locomotion(dt: number)
 	if not self.biped then
 		amp *= 0.78
 	end
+	-- Saltando: las dos patas juntas, menos tiempo apoyadas (más vuelo) y pasos más largos.
+	if self.hop then
+		duty = lerp(0.5, 0.36, math.max(trot, gallop))
+		amp *= 1.15
+	end
 	local stride = 2 * L * math.sin(amp) / duty -- avance del cuerpo por ciclo sin patinar
 	local dir = if self.speed.x < -0.05 then -1 else 1
 	self.phase = (self.phase + dir * gaitSpeed / stride * dt) % 1
 
 	local move = self.move.x
+	-- Salto: en el vuelo el cuerpo sube en arco (más alto corriendo); la nariz baja al caer.
+	if self.hop then
+		local k = if self.phase >= duty then (self.phase - duty) / (1 - duty) else -1
+		local fly = if k >= 0 then math.sin(math.pi * k) else 0
+		self.hopLift = fly * (0.16 + 0.3 * math.max(trot, gallop)) * L * move
+		self.hopPitch = (if k >= 0 then math.cos(math.pi * k) else 0) * 0.12 * move
+	end
 	local drops = { front = 1, back = 1 }
 	for _, leg in self.legs :: { Leg } do
 		-- Caminata: trasera izq, delantera izq, trasera der, delantera der. Trote: diagonales juntas.
@@ -678,7 +692,7 @@ function CreatureAnimator:_locomotion(dt: number)
 		local galOff = if self.biped
 			then (if leg.left then 0 else 0.5)
 			else (if leg.front then 0.5 else 0) + (if leg.left then 0 else 0.12)
-		local u = (self.phase + lerp(lerp(walkOff, trotOff, trot), galOff, gallop)) % 1
+		local u = if self.hop then self.phase else (self.phase + lerp(lerp(walkOff, trotOff, trot), galOff, gallop)) % 1
 		local hip, knee = legPose(u, duty, amp)
 		leg.swing = hip * self.move.x
 		hip *= move
@@ -1897,6 +1911,10 @@ function CreatureAnimator:update(dt: number)
 	-- Se inclina un poco hacia adelante al trotar; al galopar se mece adelante-atrás.
 	-- Parada en dos patas (Picón quieta) levanta más el cuerpo que el encabritado del pisotón de las demás.
 	local bodyPitch = -0.04 * trot * move + gp * 0.06 * gallop + act.kickPitch
+	if self.hop then
+		bodyY += self.hopLift or 0
+		bodyPitch += self.hopPitch or 0
+	end
 	-- Parada en dos patas o encabritada: gira sobre las caderas traseras (ver backHip).
 	local rearPitch = (if self.uprightSp then 0.8 else 0.42) * self.rear
 	-- Sentada: el anca baja y el cuerpo se levanta adelante (gira alrededor del anca).
