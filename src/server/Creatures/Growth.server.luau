@@ -2,8 +2,8 @@
 -- Hambre, sed y crecimiento de la criatura de cada jugador (Lucas 2026-12-02).
 --   - Hambre y sed (atributos Hambre y Sed, 0..1) bajan con el tiempo, más rápido corriendo.
 --     Comer (E sobre el pasto, herbívoras; mordiscos que pegan, carnívoras) y beber las suben.
---   - La edad (atributo Age) sube siempre; la velocidad sale de Growth.rate(hambre, sed): con hambre y
---     sed casi no crece, bien comida y tomada crece cada vez más rápido.
+--   - La edad (atributo Age) sube siempre; la velocidad sale de Growth.rate(comida): con hambre casi no
+--     crece, bien comida crece cada vez más rápido. El agua no hace crecer, solo hace falta para vivir.
 --   - Cada Growth.STEP de edad el cuerpo se rearma en el lugar: se construye la criatura a la edad nueva
 --     (sin ponerla en el mundo) y se copian los tamaños, texturas y articulaciones al personaje vivo.
 --     El personaje no se reemplaza: no se pierde la cámara, la vida ni la posición.
@@ -16,6 +16,7 @@ local RunService = game:GetService("RunService")
 local CreatureBody = require(script.Parent.CreatureBody)
 local CreatureCombat = require(script.Parent.CreatureCombat)
 local Growth = require(ReplicatedStorage.Shared.Creatures.Growth)
+local Interact = require(ReplicatedStorage.Shared.Creatures.Interact)
 local SpeciesStats = require(ReplicatedStorage.Shared.Creatures.SpeciesStats)
 
 local function myCreature(player: Player): Model?
@@ -39,6 +40,8 @@ local function regrow(model: Model, age: number)
 end
 
 local lastPos: { [Model]: Vector3 } = setmetatable({}, { __mode = "k" }) :: any
+local biteTime: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any -- segundos del cartel actual
+local biteId: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
 
 -- Rendimiento: 4 veces por segundo y no cada cuadro. Cada atributo que cambia (Hambre, Sed, Crecimiento,
 -- Age) viaja a todos los clientes: a 60 por segundo eran cientos de mensajes por jugador.
@@ -76,22 +79,46 @@ RunService.Heartbeat:Connect(function(frameDt)
 			model:GetAttribute("Size") :: number?,
 			model:GetAttribute("Species") :: string?
 		)
-		local spend = if speed > stats.walk * k * 1.3 then 2 else 1
+		-- Descansando o durmiendo gasta menos (Lucas 2026-12-04).
+		local spend = (if speed > stats.walk * k * 1.3 then 2 else 1)
+			* Growth.spendFactor(model:GetAttribute("Postura") :: string?)
 		food -= dt * spend / (Growth.HUNGER_MINUTES * 60)
 		water -= dt * spend / (Growth.THIRST_MINUTES * 60)
+		-- Comer y beber van de a un cartel por vez (Lucas 2026-12-04): se mantiene E, el cartel se llena en
+		-- BITE_SECONDS y ahí para; hay que soltar E (EsperaSoltar) y volver a mantenerla.
 		local action = model:GetAttribute("Accion")
-		if action == "Comer" and SpeciesStats.eatsMeat(stats) then
-			-- Carnívoras y omnívoras comen de un cadáver: le sacan carne (cuando se termina, deja de comer).
-			local corpse = CreatureCombat.nearestCorpse(root.Position, 6 + root.Size.Z * 2)
-			if corpse then
-				food += CreatureCombat.eatCorpse(corpse, dt * 0.05) * 2
-			else
-				model:SetAttribute("Accion", nil)
+		if action == "Comer" or action == "Beber" then
+			-- Cada vez que vuelve a apretar E es un cartel nuevo (AccionId cambia).
+			local id = model:GetAttribute("AccionId") :: number? or 0
+			if biteId[model] ~= id then
+				biteId[model], biteTime[model] = id, 0
 			end
-		elseif action == "Comer" then
-			food += dt / Growth.EAT_SECONDS
-		elseif action == "Beber" then
-			water += dt / Growth.DRINK_SECONDS
+			local t0 = biteTime[model] or 0
+			local t1 = math.min(Growth.BITE_SECONDS, t0 + dt)
+			local share = (t1 - t0) / Growth.BITE_SECONDS
+			biteTime[model] = t1
+			local ok = true
+			if action == "Comer" and SpeciesStats.eatsMeat(stats) then
+				-- Carnívoras y omnívoras comen de un cadáver: le sacan carne (cada unidad llena el doble de la barra).
+				local corpse = Interact.corpse(model, 1.6)
+				if corpse then
+					food += CreatureCombat.eatCorpse(corpse, share * Growth.MEAT_PER_BITE / 2) * 2
+				else
+					ok = false
+				end
+			elseif action == "Comer" then
+				food += share * Growth.GRAZE_PER_BITE
+			elseif Interact.water(model, 1.6) then
+				water += share * Growth.DRINK_PER_SIP
+			else
+				ok = false
+			end
+			if not ok or t1 >= Growth.BITE_SECONDS then
+				model:SetAttribute("Accion", nil)
+				model:SetAttribute("EsperaSoltar", true)
+			end
+		else
+			biteTime[model] = nil
 		end
 		food, water = math.clamp(food, 0, 1), math.clamp(water, 0, 1)
 		-- Sin comida o sin agua la vida baja despacio (Lucas 2026-12-04): ~5 min por cada barra vacía, las dos
@@ -102,11 +129,11 @@ RunService.Heartbeat:Connect(function(frameDt)
 		end
 		model:SetAttribute("Hambre", food)
 		model:SetAttribute("Sed", water)
-		model:SetAttribute("Crecimiento", Growth.rate(food, water)) -- para el HUD
+		model:SetAttribute("Crecimiento", Growth.rate(food)) -- para el HUD
 
 		local age = model:GetAttribute("Age") :: number? or 1
 		if age < 1 then
-			local nextAge = math.min(1, age + Growth.perSecond(food, water) * dt * x)
+			local nextAge = math.min(1, age + Growth.perSecond(food) * dt * x)
 			model:SetAttribute("Age", nextAge)
 			-- El cuerpo se rearma cada STEP de edad (y al llegar a adulta).
 			local built = model:GetAttribute("EdadCuerpo") :: number?

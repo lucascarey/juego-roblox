@@ -227,14 +227,53 @@ function CreatureCombat.nearestCorpse(pos: Vector3, range: number): Model?
 	return best
 end
 
--- Come de un cadáver: le saca carne (cuando se termina, desaparece). Devuelve cuánto comió.
+-- El cadáver se hunde despacio en el suelo y desaparece (Lucas 2026-12-04: al terminarse o al pasar su tiempo).
+-- Deja de ser cadáver enseguida (nadie más lo come ni lo huele).
+local SINK_SECONDS = 6
+function CreatureCombat.sinkCorpse(corpse: Model)
+	if corpse:GetAttribute("Hundiendo") or not corpse.Parent then
+		return
+	end
+	corpse:SetAttribute("Hundiendo", true)
+	corpse:SetAttribute("Carne", 0)
+	CollectionService:RemoveTag(corpse, "Cadaver")
+	local _, size = corpse:GetBoundingBox()
+	local depth = size.Y + 1
+	local parts: { [BasePart]: CFrame } = {}
+	for _, d in corpse:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.Anchored = true
+			d.CanCollide = false
+			d.CanQuery = false
+			parts[d] = d.CFrame
+		end
+	end
+	task.spawn(function()
+		local t0 = os.clock()
+		while corpse.Parent do
+			local k = math.min(1, (os.clock() - t0) / SINK_SECONDS)
+			local down = Vector3.new(0, -depth * k * k * (3 - 2 * k), 0)
+			for p, cf in parts do
+				p.CFrame = cf + down
+			end
+			if k >= 1 then
+				break
+			end
+			task.wait(1 / 15)
+		end
+		corpse:Destroy()
+	end)
+end
+
+-- Come de un cadáver: le saca carne. Es uno solo para todos (Lucas 2026-12-04): lo que comen los NPC se le
+-- termina también al jugador. Cuando se termina, se hunde. Devuelve cuánto comió.
 function CreatureCombat.eatCorpse(corpse: Model, amount: number): number
 	local meat = corpse:GetAttribute("Carne") :: number? or 0
 	local took = math.min(meat, amount)
 	meat -= took
 	corpse:SetAttribute("Carne", meat)
-	if meat <= 0 then
-		corpse:Destroy()
+	if meat <= 1e-4 then
+		CreatureCombat.sinkCorpse(corpse)
 	end
 	return took
 end

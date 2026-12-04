@@ -11,6 +11,7 @@ local RunService = game:GetService("RunService")
 
 local CreatureBuilder = require(ReplicatedStorage.Shared.Creatures.CreatureBuilder)
 local Species = require(ReplicatedStorage.Shared.Creatures.Species)
+local Interact = require(ReplicatedStorage.Shared.Creatures.Interact)
 local SpeciesStats = require(ReplicatedStorage.Shared.Creatures.SpeciesStats)
 local CreatureCombat = require(script.Parent.CreatureCombat)
 local Pounce = require(script.Parent.Pounce)
@@ -24,7 +25,7 @@ local input = Instance.new("RemoteEvent")
 input.Name = "CriaturaInput"
 input.Parent = remotes
 
-local ACTIONS = { Excavar = 2.5, Saltar = 0.35 } -- las de ataque las maneja CreatureCombat
+local ACTIONS = { Saltar = 0.35 } -- las de ataque las maneja CreatureCombat
 local busyUntil: { [Player]: number } = {}
 
 local function becomeCreature(player: Player, speciesName: string, age: number, spawnAt: CFrame)
@@ -141,30 +142,58 @@ input.OnServerEvent:Connect(function(player: Player, kind: unknown, value: unkno
 			Pounce.start(model, player.Name, value)
 			busyUntil[player] = os.clock() + 1
 		end
-	elseif kind == "Beber" and typeof(value) == "boolean" then
-		-- Beber dura lo que se mantenga E sobre el agua (el cliente comprueba el agua).
-		if value and not model:GetAttribute("Postura") and os.clock() >= (busyUntil[player] or 0) then
-			model:SetAttribute("Accion", "Beber")
-			model:SetAttribute("AccionId", (model:GetAttribute("AccionId") :: number? or 0) + 1)
-		elseif not value and model:GetAttribute("Accion") == "Beber" then
-			model:SetAttribute("Accion", nil)
+	elseif (kind == "Beber" or kind == "Comer") and typeof(value) == "boolean" then
+		-- Mantener E come o bebe de a un cartel (Growth.server suma y corta cuando se llena). Lleno, hay que
+		-- soltar E (EsperaSoltar) antes de volver a empezar (Lucas 2026-12-04).
+		--   Beber: con las patas casi en el agua (Interact.water).
+		--   Comer: herbívoras pastan en cualquier lado; carnívoras y omnívoras solo de un cadáver al alcance.
+		if not value then
+			model:SetAttribute("EsperaSoltar", nil)
+			if model:GetAttribute("Accion") == kind then
+				model:SetAttribute("Accion", nil)
+			end
+			return
 		end
-	elseif kind == "Comer" and typeof(value) == "boolean" then
-		-- Herbívoras: E sobre el pasto come mientras se mantenga (Growth.server suma la comida).
-		-- Carnívoras y omnívoras: solo E junto a un cadáver (come carne).
 		local stats = SpeciesStats.get(model:GetAttribute("Species") :: string? or "")
-		local root = model.PrimaryPart
-		local grazer = stats ~= nil
+		local can = stats ~= nil
 			and (
-				not SpeciesStats.eatsMeat(stats)
-				or (root ~= nil and CreatureCombat.nearestCorpse(root.Position, 6 + root.Size.Z * 2) ~= nil)
+				if kind == "Beber"
+					then Interact.water(model, 1.6) ~= nil
+					else not SpeciesStats.eatsMeat(stats) or Interact.corpse(model, 1.6) ~= nil
 			)
-		if value and grazer and not model:GetAttribute("Postura") and os.clock() >= (busyUntil[player] or 0) then
-			model:SetAttribute("Accion", "Comer")
+		if
+			can
+			and not model:GetAttribute("EsperaSoltar")
+			and not model:GetAttribute("Postura")
+			and os.clock() >= (busyUntil[player] or 0)
+		then
+			model:SetAttribute("Accion", kind)
 			model:SetAttribute("AccionId", (model:GetAttribute("AccionId") :: number? or 0) + 1)
-		elseif not value and model:GetAttribute("Accion") == "Comer" then
-			model:SetAttribute("Accion", nil)
 		end
+	elseif kind == "Excavar" and typeof(value) == "boolean" then
+		-- Mantener E frente a un montículo excava; al llenarse el cartel sale un fósil (Excavation). Soltar corta.
+		if not value then
+			if model:GetAttribute("Accion") == "Excavar" then
+				model:SetAttribute("AccionId", (model:GetAttribute("AccionId") :: number? or 0) + 1)
+				model:SetAttribute("Accion", nil)
+				busyUntil[player] = 0
+			end
+			return
+		end
+		if model:GetAttribute("Postura") or os.clock() < (busyUntil[player] or 0) then
+			return
+		end
+		local zone = Interact.digZone(model, 1.5)
+		if not zone then
+			return
+		end
+		model:SetAttribute("Accion", "Excavar")
+		model:SetAttribute("AccionId", (model:GetAttribute("AccionId") :: number? or 0) + 1)
+		if not Excavation.start(player, model, zone) then
+			model:SetAttribute("Accion", nil)
+			return
+		end
+		busyUntil[player] = os.clock() + Interact.DIG_SECONDS
 	elseif kind == "Agazapado" and typeof(value) == "boolean" then
 		-- Solo las especies que pueden (stats.crouch); queda como atributo para la animación y para la
 		-- visión nocturna futura.
@@ -192,9 +221,8 @@ input.OnServerEvent:Connect(function(player: Player, kind: unknown, value: unkno
 		if model:GetAttribute("Postura") or os.clock() < (busyUntil[player] or 0) then
 			return
 		end
-		-- Excavar solo sobre un montículo de tierra (Lucas 2026-12-03).
-		local root = model.PrimaryPart
-		if value == "Excavar" and not (root and Excavation.zoneAt(root.Position)) then
+		-- Excavar va aparte (kind "Excavar": mantener E frente a un montículo).
+		if value == "Excavar" then
 			return
 		end
 		local dur = CreatureCombat.attack(model, value, player.Name) or ACTIONS[value]
@@ -212,9 +240,6 @@ input.OnServerEvent:Connect(function(player: Player, kind: unknown, value: unkno
 			end)
 		end
 		busyUntil[player] = os.clock() + dur
-		if value == "Excavar" then
-			Excavation.onDig(player, model)
-		end
 	end
 end)
 

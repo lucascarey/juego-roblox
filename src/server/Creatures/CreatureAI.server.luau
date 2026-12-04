@@ -1233,7 +1233,7 @@ local function think(b: Brain)
 	elseif best == "Comer" then
 		if b.model:GetAttribute("Accion") ~= "Comer" then
 			b.model:SetAttribute("Accion", "Comer")
-			b.until_ = now + b.rng:NextNumber(5, 9)
+			b.until_ = now + b.rng:NextNumber(9, 15)
 		end
 		b.speed = 0
 	elseif best == "Excavar" then
@@ -1271,7 +1271,7 @@ local function think(b: Brain)
 			if b.model:GetAttribute("Accion") ~= "Beber" then
 				b.model:SetAttribute("Accion", "Beber")
 				b.model:SetAttribute("AccionId", (b.model:GetAttribute("AccionId") :: number? or 0) + 1)
-				b.until_ = now + b.rng:NextNumber(5, 8)
+				b.until_ = now + b.rng:NextNumber(9, 14)
 			end
 		end
 	elseif best == "Carrona" and corpse and corpse.PrimaryPart then
@@ -1331,13 +1331,16 @@ local function updateNeeds(b: Brain, dt: number)
 	local posture = b.model:GetAttribute("Postura")
 	local walk = speeds(b)
 	local running = b.cur > walk * 1.5
-	b.hunger = math.max(0, b.hunger - dt / (if running then 120 else 240))
+	-- Descansando o durmiendo gasta menos (Lucas 2026-12-04, igual que el jugador).
+	local spend = Growth.spendFactor(posture)
+	b.hunger = math.max(0, b.hunger - dt * spend / (if running then 120 else 240))
 	if b.behavior == "Carrona" and b.model:GetAttribute("Accion") == "Comer" and b.corpse then
 		if b.corpse.Parent then
-			local took = CreatureCombat.eatCorpse(b.corpse, dt * 0.04)
+			-- Más lento que antes (Lucas 2026-12-04: la comida subía muy rápido): ~25 s de vacía a llena.
+			local took = CreatureCombat.eatCorpse(b.corpse, dt * 0.02)
 			b.hunger = math.min(1, b.hunger + took * 2)
 		end
-		if not b.corpse.Parent or b.hunger > 0.97 then
+		if not b.corpse.Parent or b.corpse:GetAttribute("Hundiendo") or b.hunger > 0.97 then
 			if b.hunger > 0.9 then
 				b.fullAt = os.clock()
 			end
@@ -1345,13 +1348,13 @@ local function updateNeeds(b: Brain, dt: number)
 			startBehavior(b, "Explorar")
 		end
 	elseif b.behavior == "Comer" then
-		b.hunger = math.min(1, b.hunger + dt / 8)
+		b.hunger = math.min(1, b.hunger + dt / 25)
 	elseif b.behavior == "Excavar" and not SpeciesStats.eatsMeat(b.stats) then
 		b.hunger = math.min(1, b.hunger + dt / 20)
 	end
-	b.thirst = math.max(0, b.thirst - dt / (if running then 110 else 200))
+	b.thirst = math.max(0, b.thirst - dt * spend / (if running then 110 else 200))
 	if b.behavior == "Beber" and b.model:GetAttribute("Accion") == "Beber" then
-		b.thirst = math.min(1, b.thirst + dt / 5)
+		b.thirst = math.min(1, b.thirst + dt / 15)
 	end
 	if posture == "Durmiendo" then
 		b.energy = math.min(1, b.energy + dt / 25)
@@ -1420,7 +1423,7 @@ local function die(b: Brain)
 	Ragdoll.apply(m, push)
 	task.delay(CORPSE_SECONDS, function()
 		if m.Parent then
-			m:Destroy()
+			CreatureCombat.sinkCorpse(m)
 		end
 	end)
 end
@@ -1502,7 +1505,7 @@ local function life(b: Brain, dt: number)
 	end
 	-- Crece como el jugador: siempre, más rápido bien comida y tomada.
 	if b.age < 1 then
-		b.age = math.min(1, b.age + Growth.perSecond(b.hunger, b.thirst) * dt * speedX())
+		b.age = math.min(1, b.age + Growth.perSecond(b.hunger) * dt * speedX())
 		local built = m:GetAttribute("EdadCuerpo") :: number? or b.age
 		if b.age - built >= Growth.STEP or (b.age >= 1 and built < 1) then
 			m:SetAttribute("Age", b.age)

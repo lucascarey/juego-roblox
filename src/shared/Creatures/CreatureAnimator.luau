@@ -496,6 +496,7 @@ function CreatureAnimator.new(model: Model)
 	}
 	self.breathPhase = 0
 	self.jumpCrouch = 0
+	self.jumpPush = 0
 	self.onEvent = nil :: ((string, any) -> ())?
 	self.nextSnort = self.rng:NextNumber(5, 12)
 	self.prevSpeed = 0
@@ -779,14 +780,24 @@ function CreatureAnimator:_locomotion(dt: number)
 			end
 		end
 		-- En el aire: subiendo, delanteras recogidas y traseras estiradas atrás (recién empujaron);
-		-- bajando, delanteras estiradas para recibir el suelo y traseras que se recogen.
+		-- arriba, todas recogidas bajo el cuerpo; bajando, estiradas hacia adelante para recibir el suelo.
 		local air = pose.air.x
 		if air > 0.01 then
 			local up = math.clamp(0.5 + self.vy * 0.05, 0, 1) -- 1 subiendo, 0 bajando, suave en la cima
-			local h = if leg.front then lerp(0.3, 0.6, up) else lerp(0.2, -0.5, up)
-			local k = if leg.front then lerp(-0.35, -1.2, up) else lerp(-0.8, -0.4, up)
+			local top = 1 - math.abs(up - 0.5) * 2 -- 1 en la cima
+			local h = if leg.front then lerp(0.3, 0.6, up) else lerp(0.35, -0.45, up)
+			local k = if leg.front then lerp(-0.35, -1.2, up) else lerp(-0.55, -0.35, up)
+			if not leg.front then
+				k -= 0.6 * top -- en la cima recoge las traseras
+			end
 			hipA = lerp(hipA, h, air)
 			kneeA = lerp(kneeA, k, air)
+		end
+		-- Empuje del despegue: traseras estiradas atrás y casi derechas; delanteras recogidas al pecho.
+		local push = self.jumpPush or 0
+		if push > 0.01 then
+			hipA = lerp(hipA, if leg.front then 0.55 else -0.4, push)
+			kneeA = lerp(kneeA, if leg.front then -1.1 else -0.05, push)
 		end
 		local hipX, hipZ = hipA - tilt, -self.ground.roll.x
 		-- Pies fijos: quieta (atacando, excavando, respirando), cada pie apoyado se queda en su lugar
@@ -1193,12 +1204,21 @@ function CreatureAnimator:_ground(dt: number)
 	for _, y in g do
 		highest = math.max(highest, y)
 	end
-	step(p.air, if nominal - highest > 0.25 * L then 1 else 0, 4, 1, dt)
+	-- Lucas 2026-12-04 (el salto "se despegaba de golpe"): subiendo rápido ya cuenta como aire aunque el suelo
+	-- todavía esté cerca, y la pose de vuelo entra más rápido; al caer vuelve rápido a la de suelo.
+	local wantAir = nominal - highest > 0.25 * L or (self.vy > 6 and nominal - highest > 0.05 * L)
+	step(p.air, if wantAir then 1 else 0, if wantAir then 6 else 8, 1, dt)
 	local air = math.clamp(p.air.x, 0, 1)
+	if wantAir then
+		self.fallVy = math.min(self.fallVy or 0, self.vy)
+	end
 	if p.wasAir and air < 0.5 then
-		-- Aterrizaje: el cuerpo amortigua.
-		self.drop.back.v += 0.5 * L
-		self.drop.front.v += 0.6 * L
+		-- Aterrizaje: el cuerpo amortigua, más cuanto más fuerte cae (landT/landK, ver la acción).
+		local k = math.clamp(-(self.fallVy or 0) / 35, 0.35, 1)
+		self.drop.back.v += 0.5 * L * k
+		self.drop.front.v += 0.6 * L * k
+		self.landT, self.landK = self.t, k
+		self.fallVy = 0
 		self:_emit("Caida", Vector3.new(cf.X, highest, cf.Z))
 	end
 	p.wasAir = air > 0.5
@@ -1581,8 +1601,21 @@ function CreatureAnimator:_action(dt: number): (number, ActionOut)
 	self.jumpCrouch = if not jumpT
 		then 0
 		elseif jumpT < 0.3 then smooth(jumpT / 0.3)
-		elseif jumpT < 0.45 then 1 - smooth((jumpT - 0.3) / 0.15)
+		elseif jumpT < 0.42 then 1 - smooth((jumpT - 0.3) / 0.12)
 		else 0
+	-- Despegue (Lucas 2026-12-04: "salta de una"): al soltar la carga las traseras se estiran del todo
+	-- empujando el suelo mientras el cuerpo sube, y recién después entra la pose de vuelo.
+	self.jumpPush = if not jumpT or jumpT < 0.3
+		then 0
+		elseif jumpT < 0.38 then smooth((jumpT - 0.3) / 0.08)
+		elseif jumpT < 0.62 then 1 - smooth((jumpT - 0.38) / 0.24)
+		else 0
+	-- Aterrizaje: se agacha enseguida absorbiendo el golpe y se levanta despacio.
+	local landK = if self.landT then self.t - self.landT else math.huge
+	if landK < 0.6 then
+		local env = if landK < 0.07 then smooth(landK / 0.07) else 1 - smooth((landK - 0.07) / 0.53)
+		self.jumpCrouch = math.max(self.jumpCrouch, env * (self.landK or 0.5))
+	end
 
 	local out: ActionOut = {
 		bodyYaw = 0,
@@ -1955,7 +1988,7 @@ function CreatureAnimator:update(dt: number)
 	local sleepSide = if self.sit or self.lieTuck then 0 else sleep
 	-- En el aire la nariz sigue la trayectoria: arriba al subir, abajo al caer.
 	step(self.airPitch, math.clamp(self.vy * 0.025, -0.3, 0.35) * air, 3, 1, dt)
-	bodyPitch += self.airPitch.x
+	bodyPitch += self.airPitch.x + 0.12 * (self.jumpPush or 0) -- empujando, el pecho sube primero
 	-- Nadando el cuerpo flota horizontal (la Root ya está a la altura de flote) y se mece con el agua;
 	-- Picón serpentea: el cuerpo gira a un lado y el pecho y el cuello al otro.
 	local swimYaw = 0

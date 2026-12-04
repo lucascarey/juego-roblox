@@ -11,7 +11,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
+local Growth = require(ReplicatedStorage.Shared.Creatures.Growth)
+local Interact = require(ReplicatedStorage.Shared.Creatures.Interact)
 local SpeciesStats = require(ReplicatedStorage.Shared.Creatures.SpeciesStats)
+local SurvivalHUD = require(script.Parent:WaitForChild("SurvivalHUD"))
 local Swim = require(ReplicatedStorage.Shared.Creatures.Swim)
 local input = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("CriaturaInput") :: RemoteEvent
 
@@ -56,52 +59,18 @@ local function label(parent: Instance, text: string, size: number, color: Color3
 	return l
 end
 
--- Barras abajo a la izquierda.
-local bars = Instance.new("Frame")
-bars.Name = "Barras"
-bars.AnchorPoint = Vector2.new(0, 1)
-bars.Position = UDim2.new(0, 16, 1, -16)
-bars.Size = UDim2.fromOffset(240, 134)
-bars.BackgroundColor3 = COLORS.panel
-bars.BackgroundTransparency = 0.25
-bars.Parent = gui
-corner(bars, 10)
+-- Vida, agua, comida y estamina: corazón y 3 círculos abajo a la izquierda (SurvivalHUD, Lucas 2026-12-04).
+local hud = SurvivalHUD.new(gui)
 
-local function bar(y: number, name: string, color: Color3): (Frame, TextLabel)
-	local l = label(bars, name, 13, COLORS.dim)
-	l.Position = UDim2.fromOffset(12, y)
-	l.Size = UDim2.fromOffset(70, 16)
-	local back = Instance.new("Frame")
-	back.Position = UDim2.fromOffset(76, y + 3)
-	back.Size = UDim2.fromOffset(150, 10)
-	back.BackgroundColor3 = COLORS.key
-	back.Parent = bars
-	corner(back, 5)
-	local fill = Instance.new("Frame")
-	fill.Size = UDim2.fromScale(1, 1)
-	fill.BackgroundColor3 = color
-	fill.Parent = back
-	corner(fill, 5)
-	return fill, l
-end
-local healthFill = bar(10, "Vida", COLORS.health)
-local staminaFill = bar(30, "Stamina", COLORS.stamina)
-local foodFill = bar(50, "Comida", COLORS.food)
-local waterFill = bar(70, "Agua", COLORS.water)
--- Edad y velocidad de crecimiento (crece más rápido cuanto más comida y agua; Growth).
-local growLabel = label(bars, "", 13, COLORS.dim)
-growLabel.Position = UDim2.fromOffset(12, 90)
-growLabel.Size = UDim2.fromOffset(216, 16)
-local stateLabel = label(bars, "", 13, COLORS.text)
-
--- Stats de la criatura (arriba de las barras): vida, velocidad y daño de cada ataque, según especie y edad.
+-- Stats de developer (vida, velocidad y daño de cada ataque): escondidas (Lucas 2026-12-04). F2 las muestra.
 local statsPanel = Instance.new("Frame")
 statsPanel.Name = "Stats"
 statsPanel.AnchorPoint = Vector2.new(0, 1)
-statsPanel.Position = UDim2.new(0, 16, 1, -158)
-statsPanel.Size = UDim2.fromOffset(240, 88)
+statsPanel.Position = UDim2.new(0, 190, 1, -20)
+statsPanel.Size = UDim2.fromOffset(240, 104)
 statsPanel.BackgroundColor3 = COLORS.panel
 statsPanel.BackgroundTransparency = 0.25
+statsPanel.Visible = false
 statsPanel.Parent = gui
 corner(statsPanel, 10)
 local statsText = label(statsPanel, "", 13, COLORS.text)
@@ -109,6 +78,7 @@ statsText.Position = UDim2.fromOffset(12, 8)
 statsText.Size = UDim2.new(1, -24, 1, -16)
 statsText.TextYAlignment = Enum.TextYAlignment.Top
 statsText.RichText = true
+local statsBase = ""
 
 -- Barra de carga del salto de ataque (abajo al centro, solo mientras se carga).
 local chargeBar = Instance.new("Frame")
@@ -125,8 +95,6 @@ chargeFill.Size = UDim2.fromScale(0, 1)
 chargeFill.BackgroundColor3 = COLORS.stamina
 chargeFill.Parent = chargeBar
 corner(chargeFill, 6)
-stateLabel.Position = UDim2.fromOffset(12, 110)
-stateLabel.Size = UDim2.fromOffset(216, 16)
 
 -- Guía de controles a la derecha, plegable con el botón o con H.
 local GUIDE = {
@@ -135,7 +103,7 @@ local GUIDE = {
 	{ "Espacio", "Saltar / levantarse" },
 	{ "Clic izq", "Coletazo" },
 	{ "Clic der", "Cabezazo (clic corto)" },
-	{ "E", "Comer / beber (agua) / excavar (tierra)" },
+	{ "E", "Mantener: comer / beber / excavar" },
 	{ "C", "Agazaparse (sigiloso, lento)" },
 	{ "Z", "Acostarse (regenera vida)" },
 	{ "Z otra vez", "Dormir (regenera más)" },
@@ -225,14 +193,13 @@ type State = {
 	stamina: number,
 	lockedUntil: number, -- levantándose: no se puede mover
 	jumpAt: number?, -- salto cargando: despega en este momento
-	leapUntil: number?, -- salto en curso: mantener el empuje hacia adelante hasta este momento
-	leapDir: Vector3?,
 	rightDown: number?, -- clic derecho: cuándo se apretó (si se arrastra, es girar la cámara)
 	charge0: number?, -- salto de ataque (Grieta): cuándo empezó a cargar
 	leapPush: number?, -- empuje hacia adelante del salto en curso (si no, el de la especie)
-	airVel: Vector3?, -- sin control en el aire (Grieta): velocidad horizontal con la que despegó
-	drinking: boolean?, -- E apretada sobre el agua
-	eating: boolean?, -- E apretada sobre el pasto (herbívoras)
+	hold: any?, -- Hold: E mantenida comiendo, bebiendo o excavando
+	target: any?, -- Target: lo que tiene al alcance de la boca (cartel)
+	airVel: Vector3?, -- velocidad horizontal en el aire (la del despegue más un poco de control)
+	airBase: Vector3?, -- la del despegue (el control no se aleja mucho de esta)
 	rightPos: Vector2?,
 	lookSent: Vector2,
 	lookAt: number,
@@ -278,7 +245,7 @@ local function onCharacter(ch: Model)
 			return string.format("%d", math.round(v))
 				.. (if bonus then string.format(" (corriendo hasta %d)", math.round(v * (1 + bonus))) else "")
 		end
-		statsText.Text = string.format(
+		statsBase = string.format(
 			"<b>%s</b>\nVida %d  ·  Velocidad %.1f / %.1f\n%s: %s\n%s: %s",
 			species :: string,
 			math.round(stats.maxHealth * sc),
@@ -317,6 +284,16 @@ local function onCharacter(ch: Model)
 	lift.ApplyAtCenterOfMass = true
 	lift.Enabled = false
 	lift.Parent = root
+	-- Velocidad horizontal en el aire (ver "En el aire" en RenderStepped).
+	local lv = Instance.new("LinearVelocity")
+	lv.Name = "ControlAire"
+	lv.Attachment0 = att
+	lv.RelativeTo = Enum.ActuatorRelativeTo.World
+	lv.VelocityConstraintMode = Enum.VelocityConstraintMode.Plane
+	lv.PrimaryTangentAxis = Vector3.xAxis
+	lv.SecondaryTangentAxis = Vector3.zAxis
+	lv.Enabled = false
+	lv.Parent = root
 end
 player.CharacterAdded:Connect(onCharacter)
 if player.Character then
@@ -349,23 +326,10 @@ local function sendLook(s: State, force: boolean?)
 	end
 end
 
--- ¿Hay agua debajo de la cabeza (o del pecho)? Los rayos normales sí ven el agua del terreno.
 local waterParams = RaycastParams.new()
 waterParams.FilterType = Enum.RaycastFilterType.Include
 waterParams.FilterDescendantsInstances = { workspace.Terrain }
 waterParams.IgnoreWater = false
-local function overWater(s: State): boolean
-	for _, name in { "Head", "Chest", "Rear" } do
-		local p = s.model:FindFirstChild(name) :: BasePart?
-		if p then
-			local hit = workspace:Raycast(p.Position + Vector3.new(0, 1, 0), Vector3.new(0, -20, 0), waterParams)
-			if hit and hit.Material == Enum.Material.Water then
-				return true
-			end
-		end
-	end
-	return false
-end
 
 -- Profundidad del agua donde está parada (0 = seco): superficie del agua menos el fondo.
 local dryParams = RaycastParams.new()
@@ -382,91 +346,120 @@ local function waterDepth(root: BasePart): number
 	return if dry then math.max(0, wet.Position.Y - dry.Position.Y) else 0
 end
 
--- ¿Hay un cadáver con carne al alcance de la boca?
-local function nearCorpse(s: State): boolean
-	local root = s.model.PrimaryPart
-	if not root then
-		return false
-	end
-	for _, c in CollectionService:GetTagged("Cadaver") do
-		if c:IsA("Model") and c.PrimaryPart and (c:GetAttribute("Carne") :: number? or 0) > 0 then
-			local size = c:GetExtentsSize()
-			local reach = root.Size.Z * 0.8 + math.max(size.X, size.Z) * 0.5 + 2
-			if ((c.PrimaryPart.Position - root.Position) * Vector3.new(1, 0, 1)).Magnitude < reach then
-				return true
-			end
-		end
-	end
-	return false
-end
+-- ------------------------------------------------------------------------------------------
+-- Carteles de mantener E (Lucas 2026-12-04): comer de un cadáver, tomar agua y excavar un montículo.
+-- El cartel aparece cuando la cabeza llega (Interact); mantener E lo va llenando. Comer y beber: lleno, hay
+-- que soltar y volver a mantener. Excavar: lleno, sale el fósil. Prioridad: cadáver > agua > montículo.
 
--- El montículo de tierra (zona de excavación) donde está parada, o nil. Solo ahí se puede excavar
--- (Lucas 2026-12-03: antes E excavaba en cualquier lado).
-local function digZoneOf(s: State): BasePart?
-	local root = s.model.PrimaryPart
-	if not root then
-		return nil
-	end
-	for _, z in CollectionService:GetTagged("ZonaExcavacion") do
-		if z:IsA("BasePart") then
-			local r = z:GetAttribute("Radio") :: number? or 6
-			local d = z.Position - root.Position
-			if (d * Vector3.new(1, 0, 1)).Magnitude < r and math.abs(d.Y) < 12 then
-				return z
-			end
-		end
-	end
-	return nil
-end
+type Target = { kind: string, label: string, color: Color3, adornee: Instance, at: Vector3, zone: BasePart? }
 
--- Cartelito "E Excavar" sobre el montículo mientras está parada encima.
-local digPrompt = Instance.new("BillboardGui")
-digPrompt.Name = "CartelExcavar"
-digPrompt.Size = UDim2.fromOffset(118, 34)
-digPrompt.StudsOffsetWorldSpace = Vector3.new(0, 5, 0)
-digPrompt.AlwaysOnTop = true
-digPrompt.LightInfluence = 0
-digPrompt.ResetOnSpawn = false
-digPrompt.Enabled = false
+local KIND = {
+	Comer = { label = "Comer", color = Color3.fromRGB(232, 72, 56) },
+	Beber = { label = "Beber", color = Color3.fromRGB(64, 156, 245) },
+	Excavar = { label = "Excavar", color = Color3.fromRGB(196, 150, 96) },
+}
+
+local prompt = Instance.new("BillboardGui")
+prompt.Name = "CartelAccion"
+prompt.Size = UDim2.fromOffset(136, 44)
+prompt.StudsOffsetWorldSpace = Vector3.new(0, 4, 0)
+prompt.AlwaysOnTop = true
+prompt.LightInfluence = 0
+prompt.ResetOnSpawn = false
+prompt.Enabled = false
+local promptStroke: UIStroke
+local promptText: TextLabel
+local promptFill: Frame
 do
 	local pill = Instance.new("Frame")
 	pill.Size = UDim2.fromScale(1, 1)
 	pill.BackgroundColor3 = Color3.fromRGB(24, 26, 30)
 	pill.BackgroundTransparency = 0.15
 	pill.BorderSizePixel = 0
-	pill.Parent = digPrompt
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0.5, 0)
-	corner.Parent = pill
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = Color3.fromRGB(196, 150, 96)
-	stroke.Thickness = 1.5
-	stroke.Parent = pill
+	pill.Parent = prompt
+	corner(pill, 12)
+	promptStroke = Instance.new("UIStroke")
+	promptStroke.Thickness = 1.5
+	promptStroke.Parent = pill
 	local key = Instance.new("TextLabel")
-	key.Size = UDim2.fromOffset(24, 24)
-	key.Position = UDim2.fromOffset(5, 5)
+	key.Size = UDim2.fromOffset(26, 26)
+	key.Position = UDim2.fromOffset(6, 5)
 	key.BackgroundColor3 = Color3.fromRGB(236, 236, 240)
 	key.Text = "E"
 	key.TextColor3 = Color3.fromRGB(24, 26, 30)
-	key.TextSize = 16
+	key.TextSize = 17
 	key.Font = Enum.Font.GothamBlack
 	key.Parent = pill
-	local kc = Instance.new("UICorner")
-	kc.CornerRadius = UDim.new(0, 6)
-	kc.Parent = key
-	local label = Instance.new("TextLabel")
-	label.Size = UDim2.new(1, -38, 1, 0)
-	label.Position = UDim2.fromOffset(35, 0)
-	label.BackgroundTransparency = 1
-	label.Text = "Excavar"
-	label.TextColor3 = Color3.fromRGB(236, 236, 240)
-	label.TextSize = 16
-	label.Font = Enum.Font.GothamBold
-	label.TextXAlignment = Enum.TextXAlignment.Left
-	label.Parent = pill
+	corner(key, 6)
+	promptText = Instance.new("TextLabel")
+	promptText.Size = UDim2.new(1, -44, 0, 26)
+	promptText.Position = UDim2.fromOffset(40, 5)
+	promptText.BackgroundTransparency = 1
+	promptText.TextColor3 = Color3.fromRGB(236, 236, 240)
+	promptText.TextSize = 16
+	promptText.Font = Enum.Font.GothamBold
+	promptText.TextXAlignment = Enum.TextXAlignment.Left
+	promptText.Parent = pill
+	-- Barra que se llena manteniendo E.
+	local back = Instance.new("Frame")
+	back.AnchorPoint = Vector2.new(0.5, 1)
+	back.Position = UDim2.new(0.5, 0, 1, -5)
+	back.Size = UDim2.new(1, -12, 0, 6)
+	back.BackgroundColor3 = Color3.fromRGB(58, 62, 72)
+	back.BorderSizePixel = 0
+	back.Parent = pill
+	corner(back, 3)
+	promptFill = Instance.new("Frame")
+	promptFill.Size = UDim2.fromScale(0, 1)
+	promptFill.BorderSizePixel = 0
+	promptFill.Parent = back
+	corner(promptFill, 3)
 end
-digPrompt.Parent = player:WaitForChild("PlayerGui")
-local digCheckAt = 0
+prompt.Parent = player:WaitForChild("PlayerGui")
+-- El cartel del agua se apoya en un punto suelto (Attachment local en el terreno).
+local waterAnchor = Instance.new("Attachment")
+waterAnchor.Name = "PuntoAgua"
+waterAnchor.Parent = workspace.Terrain
+
+local dugAt: { [BasePart]: number } = {} -- montículos ya excavados (en espera, Interact.DIG_COOLDOWN)
+local targetCheckAt = 0
+
+local function findTarget(s: State): Target?
+	local m = s.model
+	if SpeciesStats.eatsMeat(s.stats) then
+		local c = Interact.corpse(m)
+		if c and c.PrimaryPart then
+			local k = KIND.Comer
+			local cf = c:GetBoundingBox()
+			return { kind = "Comer", label = k.label, color = k.color, adornee = c.PrimaryPart, at = cf.Position }
+		end
+	end
+	local w = Interact.water(m)
+	if w then
+		waterAnchor.WorldPosition = w
+		local k = KIND.Beber
+		return { kind = "Beber", label = k.label, color = k.color, adornee = waterAnchor, at = w }
+	end
+	local z = Interact.digZone(m)
+	if z and os.clock() - (dugAt[z] or -math.huge) >= Interact.DIG_COOLDOWN then
+		local k = KIND.Excavar
+		return { kind = "Excavar", label = k.label, color = k.color, adornee = z, at = z.Position, zone = z }
+	end
+	return nil
+end
+
+ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Fosil").OnClientEvent:Connect(function(_, zone: BasePart?)
+	if zone then
+		dugAt[zone] = os.clock()
+	end
+end)
+
+-- Mientras se mantiene E.
+type Hold = { kind: string, t0: number, target: Target?, waiting: boolean, confirmed: boolean }
+
+local function holdDuration(kind: string): number
+	return if kind == "Excavar" then Interact.DIG_SECONDS else Growth.BITE_SECONDS
+end
 
 local function standUp(s: State)
 	local posture = s.model:GetAttribute("Postura")
@@ -480,6 +473,9 @@ end
 UserInputService.InputBegan:Connect(function(io, processed)
 	if io.KeyCode == Enum.KeyCode.H and not processed then
 		setGuide(not guide.Visible)
+		return
+	elseif io.KeyCode == Enum.KeyCode.F2 and not processed then
+		statsPanel.Visible = not statsPanel.Visible -- stats de developer
 		return
 	end
 	local s = state
@@ -513,19 +509,15 @@ UserInputService.InputBegan:Connect(function(io, processed)
 			s.model:SetAttribute("SaltoEn", os.clock()) -- la animación local arranca ya
 			input:FireServer("Accion", "Saltar") -- para que los demás vean la carga
 		end
-	elseif io.KeyCode == Enum.KeyCode.E and overWater(s) then
-		-- Sobre el agua, E bebe mientras se mantenga apretada.
-		s.drinking = true
-		input:FireServer("Beber", true)
-	elseif io.KeyCode == Enum.KeyCode.E and digZoneOf(s) then
-		-- Sobre un montículo, E excava. En cualquier otro lado no (Lucas 2026-12-03).
-		input:FireServer("Accion", "Excavar")
-		s.lockedUntil = os.clock() + 2.5 -- quieta mientras excava
-	elseif io.KeyCode == Enum.KeyCode.E and (if SpeciesStats.eatsMeat(s.stats) then nearCorpse(s) else true) then
-		-- E mantenida come: las herbívoras vegetación, las carnívoras y omnívoras solo carne de un cadáver
-		-- que tengan al lado (Lucas 2026-12-03). Lejos de un cadáver, E no hace nada.
-		s.eating = true
-		input:FireServer("Comer", true)
+	elseif io.KeyCode == Enum.KeyCode.E then
+		-- Mantener E: come del cadáver, toma agua o excava el montículo que tenga delante (findTarget). Las
+		-- herbívoras sin nada delante pastan donde estén. Carnívoras sin cadáver: E no hace nada.
+		local t = findTarget(s)
+		local kind = if t then t.kind elseif not SpeciesStats.eatsMeat(s.stats) then "Comer" else nil
+		if kind then
+			s.hold = { kind = kind, t0 = os.clock(), target = t, waiting = false, confirmed = false }
+			input:FireServer(kind, true)
+		end
 	elseif io.UserInputType == Enum.UserInputType.MouseButton1 and s.stats.pounce then
 		-- Salto de ataque: mantener carga la barra; al soltar salta y muerde donde cae (sin agarre).
 		s.charge0 = os.clock()
@@ -541,6 +533,20 @@ UserInputService.InputBegan:Connect(function(io, processed)
 end)
 
 local CHARGE_TIME = 1.2 -- segundos para llenar la barra del salto
+-- Control en el aire (Lucas 2026-12-04: limitado): cuánto se puede desviar de la velocidad del despegue.
+local AIR_CONTROL = 0.25 -- fracción de la velocidad del despegue
+local AIR_CONTROL_MIN = 3 -- studs/s (saltando quieta igual puede acomodarse un poco)
+local AIR_ACCEL = 10 -- studs/s² con la tecla apretada
+
+-- Velocidad horizontal del vuelo: hacia adelante al menos `push` (si ya venía más rápido, la que traía).
+local function launch(s: State, root: BasePart, push: number)
+	local dir = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z).Unit
+	local v = root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)
+	local along = v:Dot(dir)
+	local side = v - dir * along
+	s.airVel = side * 0.5 + dir * math.max(along, push)
+	s.airBase = s.airVel
+end
 
 -- Salto de ataque: hacia donde mira la cámara, más alto y más lejos cuanto más cargado.
 local function pounce(s: State, k: number)
@@ -563,9 +569,8 @@ local function pounce(s: State, k: number)
 	end
 	s.hum.JumpPower = s.stats.jumpPower * math.sqrt(s.scale) * (0.55 + 0.5 * k)
 	s.hum:ChangeState(Enum.HumanoidStateType.Jumping)
-	s.leapDir = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z).Unit
-	s.leapUntil = os.clock() + 0.75
 	s.leapPush = (14 + 26 * k) * s.scale
+	launch(s, root, s.leapPush :: number)
 	task.delay(0.1, function()
 		s.hum.JumpPower = 0
 	end)
@@ -574,14 +579,9 @@ end
 
 UserInputService.InputEnded:Connect(function(io)
 	local s = state
-	if s and s.drinking and io.KeyCode == Enum.KeyCode.E then
-		s.drinking = false
-		input:FireServer("Beber", false)
-		return
-	end
-	if s and s.eating and io.KeyCode == Enum.KeyCode.E then
-		s.eating = false
-		input:FireServer("Comer", false)
+	if s and s.hold and io.KeyCode == Enum.KeyCode.E then
+		input:FireServer(s.hold.kind, false)
+		s.hold = nil
 		return
 	end
 	if s and s.charge0 and io.UserInputType == Enum.UserInputType.MouseButton1 then
@@ -610,25 +610,86 @@ end)
 RunService.RenderStepped:Connect(function(dt)
 	local s = state
 	if not s or not s.model.Parent then
-		digPrompt.Enabled = false
+		prompt.Enabled = false
 		return
 	end
 	local hum, stats = s.hum, s.stats
 	local posture = s.model:GetAttribute("Postura")
 	local moving = hum.MoveDirection.Magnitude > 0.1
-	-- Cartel de excavar (5 veces por segundo alcanza).
+	-- Cartel de lo que tiene delante (5 veces por segundo alcanza) y E mantenida.
 	local nowc = os.clock()
-	if nowc >= digCheckAt then
-		digCheckAt = nowc + 0.2
-		local zone = digZoneOf(s)
-		digPrompt.Adornee = zone
-		digPrompt.Enabled = zone ~= nil and not s.model:GetAttribute("Muerta")
+	local hold = s.hold
+	if nowc >= targetCheckAt then
+		targetCheckAt = nowc + 0.2
+		s.target = if hold and hold.target then hold.target else findTarget(s)
+		-- Se terminó el cadáver o se fue del agua mientras comía/tomaba: corta.
+		if hold and hold.target and not hold.waiting then
+			local still = findTarget(s)
+			if not still or still.kind ~= hold.kind then
+				input:FireServer(hold.kind, false)
+				s.hold, hold = nil, nil
+				s.target = still
+			end
+		end
+	end
+	local action = s.model:GetAttribute("Accion")
+	if hold then
+		local k = (nowc - hold.t0) / holdDuration(hold.kind)
+		if action == hold.kind then
+			hold.confirmed = true
+		elseif not hold.waiting and (hold.confirmed or k > 0.35) then
+			-- El servidor la terminó (cartel lleno) o no la aceptó.
+			hold.waiting = hold.confirmed or k >= 1
+			if not hold.waiting then
+				s.hold, hold = nil, nil
+			end
+		end
+		if hold and k >= 1 then
+			hold.waiting = true
+			if hold.kind == "Excavar" and hold.target and hold.target.zone then
+				dugAt[hold.target.zone] = nowc
+			end
+		end
+	end
+	local shown = if hold then hold.target else s.target
+	if hold and not hold.target and hold.kind == "Comer" then
+		-- Herbívora pastando: el cartel va sobre su cabeza.
+		local k = KIND.Comer
+		local head = s.model:FindFirstChild("Head")
+		shown = if head
+			then { kind = "Comer", label = k.label, color = k.color, adornee = head, at = (head :: BasePart).Position }
+			else nil
+	end
+	if hold and hold.kind == "Excavar" and hold.waiting then
+		shown = nil -- ya salió el fósil
+	end
+	prompt.Enabled = shown ~= nil and not s.model:GetAttribute("Muerta") and posture == nil
+	if shown then
+		prompt.Adornee = shown.adornee
+		promptStroke.Color = shown.color
+		promptFill.BackgroundColor3 = shown.color
+		local p = if hold then math.clamp((nowc - hold.t0) / holdDuration(hold.kind), 0, 1) else 0
+		if hold and hold.waiting then
+			p = 1
+		end
+		promptFill.Size = UDim2.fromScale(p, 1)
+		promptText.Text = if hold and hold.waiting then "Soltá E" else shown.label
+	end
+	-- Mientras come, toma o excava, la criatura (y su cabeza) giran hacia lo que tiene delante.
+	local aimAt: Vector3? = if hold and not hold.waiting and hold.target then hold.target.at else nil
+	local aroot = s.model.PrimaryPart
+	if aimAt and aroot then
+		local d = (aimAt - aroot.Position) * Vector3.new(1, 0, 1)
+		if d.Magnitude > 0.3 then
+			local want = CFrame.lookAt(aroot.Position, aroot.Position + d)
+			aroot.CFrame = aroot.CFrame:Lerp(want, 1 - math.exp(-dt * 8))
+		end
 	end
 	-- Moverse estando acostada = levantarse.
 	if posture and moving then
 		standUp(s)
 	end
-	local locked = posture ~= nil or os.clock() < s.lockedUntil or s.drinking == true or s.eating == true
+	local locked = posture ~= nil or os.clock() < s.lockedUntil or (s.hold ~= nil and not s.hold.waiting)
 	local sprinting = not locked and moving and s.stamina > 0 and UserInputService:IsKeyDown(Enum.KeyCode.LeftShift)
 	-- Correr o acostarse saca de agazapada.
 	if s.crouch and (sprinting or posture) then
@@ -686,50 +747,48 @@ RunService.RenderStepped:Connect(function(dt)
 		hum.JumpPower = stats.jumpPower * math.sqrt(s.scale)
 		-- ChangeState y no Jump = true: el script de controles de Roblox pisa Jump en cada cuadro.
 		hum:ChangeState(Enum.HumanoidStateType.Jumping)
-		-- Empuje hacia adelante: se mantiene durante el vuelo, porque el Humanoid frena lo horizontal
-		-- (en el suelo y también en el aire si no hay tecla apretada).
 		local root = s.model.PrimaryPart :: BasePart
-		s.leapDir = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z).Unit
-		s.leapUntil = os.clock() + 0.6
+		launch(s, root, stats.jumpForward * s.scale)
 		task.delay(0.1, function()
 			hum.JumpPower = 0
 		end)
 	end
+	-- En el aire (Lucas 2026-12-04: "se mueve para cualquier lado"): la velocidad horizontal es la del
+	-- despegue y las teclas solo la corrigen un poco (AIR_CONTROL). La impone un LinearVelocity en el plano
+	-- horizontal: el Humanoid ya no la puede torcer en el paso de física. El cuerpo no gira en el aire.
+	-- El salto de ataque de Grieta no se maneja nada (Lucas 2026-12-02).
 	local leapRoot = s.model.PrimaryPart
-	if s.leapUntil and leapRoot then
+	local airLV = leapRoot and leapRoot:FindFirstChild("ControlAire") :: LinearVelocity?
+	if leapRoot and airLV then
 		local st = hum:GetState()
 		local flying = st == Enum.HumanoidStateType.Jumping or st == Enum.HumanoidStateType.Freefall
-		if os.clock() < s.leapUntil and (flying or os.clock() < s.leapUntil - 0.45) then
+		if flying and not Swim.isSwimming(s.model) then
 			local v = leapRoot.AssemblyLinearVelocity
-			local push = s.leapPush or stats.jumpForward * s.scale
-			local along = Vector3.new(v.X, 0, v.Z):Dot(s.leapDir :: Vector3)
-			if along < push then
-				leapRoot.AssemblyLinearVelocity = v + (s.leapDir :: Vector3) * (push - along)
+			if not s.airVel then
+				-- Cayó de un borde (sin saltar): sigue con la velocidad que traía.
+				s.airVel = Vector3.new(v.X, 0, v.Z)
+				s.airBase = s.airVel
 			end
-		else
-			s.leapUntil = nil
-			s.leapPush = nil
-		end
-	end
-	-- Grieta no se maneja en el aire (Lucas 2026-12-02): el vuelo sigue la dirección del despegue y
-	-- el cuerpo no gira. Durante el empuje del salto, sólo cuenta lo que va hacia adelante.
-	if stats.pounce and leapRoot then
-		local st = hum:GetState()
-		local flying = st == Enum.HumanoidStateType.Jumping or st == Enum.HumanoidStateType.Freefall
-		hum.AutoRotate = not flying
-		if flying then
-			local v = leapRoot.AssemblyLinearVelocity
-			if s.leapUntil and s.leapDir then
-				local d = s.leapDir :: Vector3
-				s.airVel = d * math.max(0, Vector3.new(v.X, 0, v.Z):Dot(d))
-			else
-				s.airVel = s.airVel or Vector3.new(v.X, 0, v.Z)
+			local base = s.airBase :: Vector3
+			local maxDev = if s.leapPush then 0 else math.max(AIR_CONTROL_MIN, base.Magnitude * AIR_CONTROL)
+			if maxDev > 0 then
+				local nv = (s.airVel :: Vector3) + hum.MoveDirection * AIR_ACCEL * s.scale * dt
+				local dev = nv - base
+				if dev.Magnitude > maxDev then
+					nv = base + dev.Unit * maxDev
+				end
+				s.airVel = nv
 			end
 			local h = s.airVel :: Vector3
-			leapRoot.AssemblyLinearVelocity = Vector3.new(h.X, v.Y, h.Z)
+			airLV.PlaneVelocity = Vector2.new(h.X, h.Z)
+			airLV.MaxForce = leapRoot.AssemblyMass * 600
+			airLV.Enabled = true
+			leapRoot.AssemblyAngularVelocity = Vector3.zero
 		else
-			s.airVel = nil
+			airLV.Enabled = false
+			s.airVel, s.airBase, s.leapPush = nil, nil, nil
 		end
+		hum.AutoRotate = not flying and not aimAt
 	end
 	local lift = s.model.PrimaryPart and s.model.PrimaryPart:FindFirstChild("GravedadSalto") :: VectorForce?
 	if lift then
@@ -750,23 +809,20 @@ RunService.RenderStepped:Connect(function(dt)
 		chargeFill.Size = UDim2.fromScale(math.clamp((os.clock() - s.charge0) / CHARGE_TIME, 0, 1), 1)
 	end
 
-	healthFill.Size = UDim2.fromScale(math.clamp(hum.Health / hum.MaxHealth, 0, 1), 1)
-	staminaFill.Size = UDim2.fromScale(s.stamina / stats.stamina, 1)
-	local food = s.model:GetAttribute("Hambre") :: number? or 1
-	local water = s.model:GetAttribute("Sed") :: number? or 1
-	foodFill.Size = UDim2.fromScale(food, 1)
-	waterFill.Size = UDim2.fromScale(water, 1)
-	local age = s.model:GetAttribute("Age") :: number? or 1
-	growLabel.Text = if age >= 1
-		then "Adulta"
-		else string.format(
-			"Edad %d%%  ·  creciendo x%.1f",
-			math.floor(age * 100),
-			s.model:GetAttribute("Crecimiento") :: number? or 1
-		)
-	stateLabel.Text = if posture == "Durmiendo"
-		then "Durmiendo: regenera vida rápido"
-		elseif posture == "Acostado" then "Descansando: regenera vida"
-		elseif os.clock() < s.lockedUntil then "..."
-		else ""
+	hud:update(
+		dt,
+		hum.Health / math.max(hum.MaxHealth, 1),
+		s.model:GetAttribute("Sed") :: number? or 1,
+		s.model:GetAttribute("Hambre") :: number? or 1,
+		s.stamina / stats.stamina
+	)
+	if statsPanel.Visible then
+		local age = s.model:GetAttribute("Age") :: number? or 1
+		statsText.Text = statsBase
+			.. string.format(
+				"\nEdad %d%%  ·  creciendo x%.1f",
+				math.floor(age * 100),
+				s.model:GetAttribute("Crecimiento") :: number? or 1
+			)
+	end
 end)

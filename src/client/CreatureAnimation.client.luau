@@ -20,9 +20,10 @@ if not fxOk then
 	warn("CreatureFX no cargó:", CreatureFX)
 end
 
-local MAX_DIST = 300 -- más lejos no se nota y ahorra CPU
-local TEX_FAR = 130 -- más lejos se sacan las texturas
-local TEX_NEAR = 110 -- más cerca se vuelven a poner (histéresis: no parpadea en el borde)
+-- Lucas 2026-12-04: "subir un poco la distancia de renderizado de otras criaturas" (antes 300 / 130 / 110).
+local MAX_DIST = 360 -- más lejos no se nota y ahorra CPU
+local TEX_FAR = 160 -- más lejos se sacan las texturas
+local TEX_NEAR = 140 -- más cerca se vuelven a poner (histéresis: no parpadea en el borde)
 
 local animators: { [Model]: any } = {}
 -- Por criatura: tiempo acumulado sin actualizar, turno, texturas guardadas.

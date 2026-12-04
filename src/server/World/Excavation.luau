@@ -1,17 +1,18 @@
 --!strict
--- Zonas de excavación (montículos de cubitos de tierra, ZooBuilder.digZone): parado encima, E excava
--- (la misma animación de siempre) y al terminar sale un fósil. El cliente muestra el banner grande.
--- Cada zona le da un fósil a cada jugador cada COOLDOWN segundos (si no, se farmea apretando E).
+-- Zonas de excavación (montículos de cubitos de tierra, ZooBuilder.digZone): con la cabeza frente al
+-- montículo, mantener E excava y llena el cartel (Interact.DIG_SECONDS); lleno, sale un fósil. Soltar antes
+-- corta (no sale nada). El cliente muestra el banner grande.
+-- Cada zona le da un fósil a cada jugador cada DIG_COOLDOWN segundos (si no, se farmea apretando E).
 
-local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Fossils = require(ReplicatedStorage.Shared.World.Fossils)
+local Interact = require(ReplicatedStorage.Shared.Creatures.Interact)
 
 local Excavation = {}
 
-local COOLDOWN = 45
-local DIG_TIME = 2.5 -- igual que la acción Excavar
+local COOLDOWN = Interact.DIG_COOLDOWN
+local DIG_TIME = Interact.DIG_SECONDS
 
 local remotes = ReplicatedStorage:FindFirstChild("Remotes") or Instance.new("Folder")
 remotes.Name = "Remotes"
@@ -23,46 +24,32 @@ found.Parent = remotes
 local rng = Random.new()
 local lastDig: { [Player]: { [BasePart]: number } } = {}
 
--- La zona donde está parado (o nil).
-function Excavation.zoneAt(pos: Vector3): BasePart?
-	for _, z in CollectionService:GetTagged("ZonaExcavacion") do
-		if z:IsA("BasePart") then
-			local r = z:GetAttribute("Radio") :: number? or 6
-			local d = (pos - z.Position) * Vector3.new(1, 0, 1)
-			if d.Magnitude < r and math.abs(pos.Y - z.Position.Y) < 12 then
-				return z
-			end
-		end
-	end
-	return nil
+-- ¿Puede excavar esta zona ahora (no la excavó hace poco)?
+function Excavation.ready(player: Player, zone: BasePart): boolean
+	local mine = lastDig[player]
+	return not mine or os.clock() - (mine[zone] or -math.huge) >= COOLDOWN
 end
 
--- Llamar cuando un jugador empieza a excavar. Si está en una zona, al terminar le da un fósil.
-function Excavation.onDig(player: Player, model: Model)
-	local root = model.PrimaryPart
-	if not root then
-		return
+-- Empieza a excavar la zona (ya validada). Si sigue excavando DIG_TIME segundos (AccionId igual), sale un
+-- fósil y termina la acción. Devuelve false si la zona está en espera.
+function Excavation.start(player: Player, model: Model, zone: BasePart): boolean
+	if not Excavation.ready(player, zone) then
+		return false
 	end
-	local zone = Excavation.zoneAt(root.Position)
-	if not zone then
-		return
-	end
-	local mine = lastDig[player] or {}
-	lastDig[player] = mine
-	if os.clock() - (mine[zone] or -math.huge) < COOLDOWN then
-		return
-	end
-	mine[zone] = os.clock()
 	local id = model:GetAttribute("AccionId")
 	task.delay(DIG_TIME, function()
-		-- Si se movió o hizo otra cosa a mitad de camino, no sale nada (y puede volver a intentar).
+		-- Si soltó E o hizo otra cosa a mitad de camino, no sale nada (y puede volver a intentar).
 		if model:GetAttribute("AccionId") ~= id or not model.Parent then
-			mine[zone] = nil
 			return
 		end
+		model:SetAttribute("Accion", nil)
+		local mine = lastDig[player] or {}
+		lastDig[player] = mine
+		mine[zone] = os.clock()
 		local fossil = Fossils.pick(rng)
-		found:FireClient(player, fossil.id)
+		found:FireClient(player, fossil.id, zone)
 	end)
+	return true
 end
 
 game:GetService("Players").PlayerRemoving:Connect(function(p)
