@@ -940,15 +940,18 @@ def picon():
                       pattern="solid", baby=0.9), P)
         mirrored(part(f"Claw{j}", f"Toe{j}*", (0.45, 0.45, 0.6), (0, -0.1, -0.55), pivot=(0, 0, 0.25), rot=(-10, 0, 0),
                       ramp="dark", pattern="solid", baby=0.9), P)
-    # Delanteras cortas bajo el pecho (giradas para quedar verticales con el pecho inclinado): brazo, antebrazo
-    # y mano oscura con garras.
-    mirrored(part("LegFU", "Chest", (1.7, 3.2, 2.0), (2.0, -1.5, -1.1), pivot=(0, 1.2, 0), rot=(16, 0, 0),
+    # Brazos de espinosaurio (Lucas 2026-12-04): finos, un poco más largos que los de un T-rex para poder
+    # caminar y correr en 4; el codo dobla hacia atrás (como un brazo, no como una pata) y la mano tiene tres
+    # dedos largos con garra oscura. Girados para quedar verticales con el pecho inclinado.
+    mirrored(part("LegFU", "Chest", (1.05, 3.2, 1.2), (2.0, -1.5, -1.1), pivot=(0, 1.2, 0), rot=(16, 0, 0),
                   skin=dict(belly=0.2), baby=0.9), P)
-    mirrored(part("LegFL", "LegFU*", (1.4, 3.76, 1.6), (0, -1.6, 0), pivot=(0, 1.88, 0), ramp="leg", baby=0.9), P)
-    mirrored(part("Paw", "LegFL*", (1.6, 0.8, 2.0), (0, -1.88, 0), pivot=(0, 0.4, 0.3), ramp="leg", baby=0.9), P)
-    for j, x in enumerate((-0.5, 0, 0.5), 1):
-        mirrored(part(f"PawClaw{j}", "Paw*", (0.4, 0.4, 0.6), (x, -0.15, -1.15), pivot=(0, 0, 0.25), rot=(-15, 0, 0),
-                      ramp="dark", pattern="solid", baby=0.9), P)
+    mirrored(part("LegFL", "LegFU*", (0.85, 3.6, 0.95), (0, -1.6, 0), pivot=(0, 1.8, 0), ramp="leg", baby=0.9), P)
+    mirrored(part("Paw", "LegFL*", (1.1, 0.45, 1.0), (0, -1.8, 0), pivot=(0, 0.22, 0.2), ramp="leg", baby=0.9), P)
+    for j, x in enumerate((-0.36, 0, 0.36), 1):
+        mirrored(part(f"PawFinger{j}", "Paw*", (0.26, 0.26, 1.3), (x, -0.08, -1.05), pivot=(0, 0, 0.6),
+                      rot=(-8, 0, 0), ramp="leg", pattern="solid", baby=0.9), P)
+        mirrored(part(f"PawClaw{j}", f"PawFinger{j}*", (0.22, 0.24, 0.5), (0, -0.04, -0.85), pivot=(0, 0, 0.22),
+                      rot=(-25, 0, 0), ramp="dark", pattern="solid", baby=0.9), P)
     # Cola larga de 5 tramos que se afinan; baja un poco y la punta vuelve a subir.
     prev, plen = "Rear", 5.3
     sizes = ((3.8, 3.6, 2.8), (3.1, 2.9, 2.8), (2.5, 2.2, 2.7), (2.0, 1.6, 2.6), (1.6, 1.1, 2.6))

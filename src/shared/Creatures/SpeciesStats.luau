@@ -43,6 +43,7 @@ export type Stats = {
 	--   style "Cocodrilo": patas pegadas, serpentea rápido con la espalda afuera (Picón).
 	--   style "Remo": patalea despacio con medio cuerpo hundido y la cabeza afuera.
 	swim: { style: string, speed: number, sprint: number }?,
+	armElbow: boolean?, -- las delanteras son brazos: el codo dobla hacia atrás (Picón, como un espinosaurio)
 	idleUpright: boolean?, -- quieta se para en las patas traseras (Picón); camina y corre en cuatro
 }
 
@@ -220,6 +221,7 @@ local SpeciesStats: { [string]: Stats } = {
 		frontAttack = "Picazo",
 		diet = "Omnivoro",
 		idleUpright = true,
+		armElbow = true, -- brazos finos de espinosaurio con 3 dedos largos (Lucas 2026-12-04)
 		lieTuck = true, -- echada con las delanteras recogidas bajo el pecho, como la Vigía (Lucas 2026-12-03)
 		swim = { style = "Cocodrilo", speed = 14, sprint = 26 },
 		-- Solitaria y tranquila, le gusta el agua; pelea si la atacan y, muerta de hambre sin carroña cerca,

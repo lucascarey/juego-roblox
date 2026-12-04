@@ -437,3 +437,9 @@ Errores que ya se resolvieron y no hay que reintroducir:
   3-6 s. (5) El zoo tiene una sola agua (el lago del centro); `waterSpot` mide la distancia a la orilla,
   no al centro. (6) El ajuste de altura de la cabeza nadando (`swimNeck`) va sólo a los tramos del cuello: repartido
   con la cabeza (que se nivela aparte) no alcanzaba y Picón nadaba con la cabeza 3 studs arriba del agua.
+- **Correcciones de Picón (04/12, 2)**: (1) Delanteras como brazos (espinosaurio): `armElbow` en
+  SpeciesStats invierte la IK (`legIK` devuelve -cadera, -rodilla) y el codo queda atrás; echada, el
+  antebrazo apoya adelante (esfinge). (2) Nunca `sin(t * frecuencia)` con una frecuencia que cambia: con `t`
+  grande la fase salta y la criatura tiembla; acumular la fase (`bobPh += dt * f`). (3) Nadando, la rigidez
+  de correr de la cola no se suma a la del nado (la levantaba del agua). (4) Nadando sin pico (Vigía,
+  Musgo), la cabeza vuelve a su inclinación de pie (`restHeadPitch`), si no miraba hacia abajo.
