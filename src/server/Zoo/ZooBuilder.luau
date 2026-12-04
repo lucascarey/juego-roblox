@@ -17,7 +17,7 @@ local V = Vector3.new
 local VOXEL = 4
 
 -- Un solo corral grande (Lucas 2026-12-02: "unificar todo el zoo en una gran celda") dividido en cuatro
--- zonas, una por especie (su casa: huevo, grupo, laguito y montículo). El piso de afuera está a y = 0.
+-- zonas, una por especie (su casa: huevo, grupo y montículo; el agua es el lago del centro). El piso de afuera está a y = 0.
 -- Lucas 2026-12-03 (Picón): más grande, sin cercos y con un lago en el centro, de costa suave como una
 -- playa y cada vez más hondo hacia el medio. Picón vive en la orilla sur del lago.
 local PEN_SIZE = V(240, 0, 200) -- cada zona
@@ -30,7 +30,7 @@ type Pen = {
 	group: string,
 	padColors: { Color3 }, -- cría, joven, adulta
 	seed: number, -- semilla del montículo de excavación de la zona
-	lake: boolean?, -- vive en la orilla del lago: sin zona propia (ni lomas, ni pozo, ni montículo)
+	lake: boolean?, -- vive en la orilla del lago: sin zona propia (ni lomas ni montículo)
 }
 local PENS: { Pen } = {
 	{
@@ -68,30 +68,26 @@ local PENS: { Pen } = {
 	{
 		species = "Picon",
 		egg = "HuevoPicon",
-		center = V(0, 0, -16), -- orilla sur del lago
+		center = V(0, 0, -45), -- orilla sur del lago
 		group = "Familia5",
 		padColors = { Color3.fromRGB(250, 226, 130), Color3.fromRGB(226, 186, 60), Color3.fromRGB(70, 120, 150) },
 		seed = 16.2,
 		lake = true,
 	},
 }
--- Lago del centro: playa suave (profundidad -LAKE_D * (1 - r/R)^1.5, casi plana en la orilla) y el agua
--- hasta LAKE_LEVEL. La IA lo encuentra por el Bebedero con atributo Lago.
-local LAKE_R = 72
-local LAKE_D = 22
+-- Lago del centro: playa suave (profundidad -LAKE_D * (1 - r/R)^LAKE_EXP, casi plana en la orilla) y el
+-- agua hasta LAKE_LEVEL. Es la única agua del zoo (Lucas 2026-12-04: sin laguitos por zona, el lago más
+-- grande y con más parte honda para probar a Picón). La IA lo encuentra por el Bebedero con atributo Lago.
+local LAKE_R = 105
+local LAKE_D = 26
+local LAKE_EXP = 1.2
 local LAKE_LEVEL = -1
 local LAKE_SHORE = 34 -- franja alrededor donde las lomas bajan a 0 (la playa)
 local EDGE = 12 -- franja junto al borde de la celda que queda plana (empalma con la losa a y = 0)
--- Laguito para beber y zona de excavación de cada corral (posición relativa al centro, lejos de las lomas).
-local POND = V(-45, 0, -28)
-local POND_R = 11
--- Pozo en el suelo (Lucas 2026-12-02; antes era un laguito sobre un bordo): el pasto baja en hondonada
--- hasta POND_FLOOR y el agua llega hasta POND_LEVEL, un poco bajo el piso. El agua va como líquido
--- aparte del sólido (canal LiquidOccupancy) para que llene la hondonada sin escalones de 4 studs.
-local POND_FLOOR = -5
-local POND_LEVEL = -1
+-- Zona de excavación de cada corral (posición relativa al centro, lejos de las lomas).
+-- El agua va como líquido aparte del sólido (canal LiquidOccupancy) para que llene el lago sin escalones.
 local DIG = V(22, 0, -38)
-local FLOOR_DEPTH = 28 -- el lago baja hasta -LAKE_D
+local FLOOR_DEPTH = 32 -- el lago baja hasta -LAKE_D
 
 local function folder(name: string): Folder
 	local old = workspace:FindFirstChild(name)
@@ -104,12 +100,8 @@ local function folder(name: string): Folder
 	return f
 end
 
-local function lerp(a: number, b: number, t: number): number
-	return a + (b - a) * t
-end
-
--- Altura del pasto: lomas suaves en toda la celda, y en cada zona un par de montículos, un escalón y el
--- pozo de agua; todo bajando a 0 cerca del borde y en la playa del lago.
+-- Altura del pasto: lomas suaves en toda la celda, y en cada zona un par de montículos y un escalón;
+-- todo bajando a 0 cerca del borde y en la playa del lago.
 local function height(x: number, z: number): number
 	local cx, cz = x - CELL_CENTER.X, z - CELL_CENTER.Z
 	local edgeDist = math.min(CELL_SIZE.X / 2 - math.abs(cx), CELL_SIZE.Z / 2 - math.abs(cz))
@@ -136,32 +128,9 @@ local function height(x: number, z: number): number
 	local shore = math.clamp((ld - LAKE_R) / LAKE_SHORE, 0, 1)
 	h *= shore * shore * (3 - 2 * shore)
 	if ld < LAKE_R then
-		h -= LAKE_D * (1 - ld / LAKE_R) ^ 1.5
-	end
-	-- Pozo de cada zona: una hondonada redonda bajo el nivel del piso.
-	for _, pen in PENS do
-		if pen.lake then
-			continue
-		end
-		local pd = math.sqrt((x - pen.center.X - POND.X) ^ 2 + (z - pen.center.Z - POND.Z) ^ 2)
-		local bowl = math.clamp((POND_R + 4 - pd) / 6, 0, 1) -- fondo plano hasta POND_R - 2, borde en rampa
-		bowl = bowl * bowl * (3 - 2 * bowl)
-		h = lerp(h, POND_FLOOR, bowl)
+		h -= LAKE_D * (1 - ld / LAKE_R) ^ LAKE_EXP
 	end
 	return h
-end
-
--- ¿Está dentro del pozo de alguna zona (con margen)?
-local function nearPond(x: number, z: number, margin: number): boolean
-	for _, pen in PENS do
-		if
-			not pen.lake
-			and math.sqrt((x - pen.center.X - POND.X) ^ 2 + (z - pen.center.Z - POND.Z) ^ 2) < POND_R + margin
-		then
-			return true
-		end
-	end
-	return false
 end
 
 local function terrain()
@@ -180,16 +149,15 @@ local function terrain()
 			local x = minC.X + (ix - 0.5) * VOXEL
 			local z = minC.Z + (iz - 0.5) * VOXEL
 			local h = height(x, z)
-			local inPond = nearPond(x, z, 5)
-				or math.sqrt((x - CELL_CENTER.X) ^ 2 + (z - CELL_CENTER.Z) ^ 2) < LAKE_R + 4
+			local inLake = math.sqrt((x - CELL_CENTER.X) ^ 2 + (z - CELL_CENTER.Z) ^ 2) < LAKE_R + 4
 			for iy = 1, ny do
 				local bottom = minC.Y + (iy - 1) * VOXEL
 				local o = math.clamp((h - bottom) / VOXEL, 0, 1)
 				mats[ix][iy][iz] = if o > 0 then Enum.Material.Grass else Enum.Material.Air
 				occ[ix][iy][iz] = o
-				-- El agua llena hasta POND_LEVEL (= LAKE_LEVEL) lo que el pasto deja libre en la hondonada.
-				liquid[ix][iy][iz] = if inPond and h < POND_LEVEL
-					then math.clamp((POND_LEVEL - bottom) / VOXEL, 0, 1)
+				-- El agua llena hasta LAKE_LEVEL lo que el pasto deja libre en el lago.
+				liquid[ix][iy][iz] = if inLake and h < LAKE_LEVEL
+					then math.clamp((LAKE_LEVEL - bottom) / VOXEL, 0, 1)
 					else 0
 			end
 		end
@@ -212,7 +180,7 @@ local function block(parent: Instance, name: string, size: Vector3, cf: CFrame, 
 	return p
 end
 
--- Baseplate: una losa grande con un hueco en cada corral (ahí el piso es todo terreno, y el pozo de agua
+-- Baseplate: una losa grande con un hueco en cada corral (ahí el piso es todo terreno, y el lago
 -- baja más que y = 0). Se arma en rectángulos: grilla con los bordes de la losa y de los corrales, sin las
 -- celdas de adentro de un corral, juntando las celdas seguidas de cada columna.
 local function baseplate(parent: Instance)
@@ -327,7 +295,7 @@ local function digZone(parent: Instance, pen: Pen)
 	zone.Parent = parent
 end
 
--- Bebedero: marca invisible en el centro del laguito (o del lago); la IA va a su orilla a tomar agua.
+-- Bebedero: marca invisible en el centro del lago; la IA va a su orilla a tomar agua.
 local function waterMark(parent: Instance, c: Vector3, level: number, radius: number, lake: boolean)
 	local mark = block(
 		parent,
@@ -487,11 +455,10 @@ function ZooBuilder.build()
 	crit.Name = "Criaturas"
 	crit.Parent = root
 	-- Orilla del agua del lago: donde el fondo pasa LAKE_LEVEL.
-	waterMark(root, CELL_CENTER, LAKE_LEVEL, LAKE_R * (1 - (-LAKE_LEVEL / LAKE_D) ^ (2 / 3)), true)
+	waterMark(root, CELL_CENTER, LAKE_LEVEL, LAKE_R * (1 - (-LAKE_LEVEL / LAKE_D) ^ (1 / LAKE_EXP)), true)
 	for row, pen in PENS do
 		if not pen.lake then
 			digZone(root, pen)
-			waterMark(root, pen.center + POND, POND_LEVEL, POND_R, false)
 		end
 		stagePads(root, pen, row)
 		creatures(crit, pen)

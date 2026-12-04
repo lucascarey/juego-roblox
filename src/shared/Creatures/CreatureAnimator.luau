@@ -763,9 +763,10 @@ function CreatureAnimator:_locomotion(dt: number)
 			-- Parada en dos patas (Picón): brazo colgando apenas adelante y antebrazo doblado hacia adelante, como
 			-- en la planilla. Las demás (pisotón de la Vigía): delanteras recogidas hacia arriba.
 			local rk = math.min(rear, 1)
-			-- Picón: bracitos hacia adelante y abajo (el pecho ya está levantado), como en la planilla.
-			hipA = lerp(hipA, if self.uprightSp then -0.4 else 0.9, rk)
-			kneeA = lerp(kneeA, if self.uprightSp then 0.45 else -1.6, rk)
+			-- Picón parada: bracitos de suricata, el brazo hacia arriba y adelante y el antebrazo cae apenas
+			-- hacia abajo y adelante (dibujo de Lucas 2026-12-04).
+			hipA = lerp(hipA, if self.uprightSp then 1.1 else 0.9, rk)
+			kneeA = lerp(kneeA, if self.uprightSp then -1.5 else -1.6, rk)
 		end
 		-- Coz (patada de caballo): las traseras se recogen y patean hacia atrás. Corriendo, las delanteras siguen
 		-- con el galope y solo las traseras patean.
@@ -983,18 +984,21 @@ function CreatureAnimator:_locomotion(dt: number)
 					-- la punta, en el vuelo la punta cuelga y antes de apoyar sube un poco (entra de talón).
 					local roll
 					if u < duty then
-						roll = -0.35 * smooth(math.clamp((u / duty - 0.7) / 0.3, 0, 1))
+						roll = -0.6 * smooth(math.clamp((u / duty - 0.7) / 0.3, 0, 1))
 					else
 						local k = (u - duty) / (1 - duty)
-						roll = -0.45 * (1 - smooth(math.clamp(k / 0.6, 0, 1)))
-							+ 0.22 * math.sin(math.pi * math.clamp((k - 0.55) / 0.45, 0, 1))
+						roll = -0.75 * (1 - smooth(math.clamp(k / 0.6, 0, 1)))
+							+ 0.3 * math.sin(math.pi * math.clamp((k - 0.55) / 0.45, 0, 1))
 					end
 					curl = roll * move * (1 - leg.plantW.x)
 				end
 				-- Nadando el pie sigue a la pata (no hay piso donde apoyarlo plano); el cocodrilo lo estira con la
 				-- punta hacia atrás, pegado.
+				-- Parada en dos patas el cuerpo se inclina (rearPitch): el pie lo descuenta para quedar plano en el
+				-- piso (Lucas 2026-12-04: quedaba con la punta clavada en el pasto).
+				local level = if leg.front then 0 else -(self.rearPitch or 0)
 				leg.foot.Transform = CFrame.Angles(
-					(-(hx + kneeA + metaA) * (1 - 0.6 * self.pose.air.x) + curl) * (1 - sw)
+					(-(hx + kneeA + metaA) * (1 - 0.6 * self.pose.air.x) + curl + level) * (1 - sw)
 						+ (if self.croc then -1.5 * sw else 0),
 					0,
 					0
@@ -1059,10 +1063,14 @@ function CreatureAnimator:_posture(dt: number)
 	local sleeping = posture == "Durmiendo"
 	local lying = sleeping or posture == "Acostado"
 	self.eyesClosed = sleeping or model:GetAttribute("Muerta") == true
-	-- En el agua no se acuesta: flota quieta (y dormida cierra los ojos).
+	-- En el agua no se acuesta: flota quieta con la cabeza al ras del agua; dormida además cierra los ojos y
+	-- casi no se mueve (Lucas 2026-12-04). floatRest: 0 = nada, 0.5 = echada, 1 = dormida.
+	local floatT = 0
 	if self.swimW.x > 0.5 then
+		floatT = if sleeping then 1 elseif lying then 0.5 else 0
 		sleeping, lying = false, false
 	end
+	self.floatRest = (self.floatRest or 0) + (floatT - (self.floatRest or 0)) * math.min(1, 1.5 * dt)
 	-- Dormido: primero se despierta (lento) y recién después se levanta.
 	step(p.sleep, if sleeping then 1 else 0, if sleeping then 0.22 else 0.3, 1, dt)
 	step(p.rest, if lying or p.sleep.x > 0.35 then 1 else 0, 0.38, 1, dt)
@@ -1191,6 +1199,11 @@ function CreatureAnimator:_lookAround(dt: number, move: number)
 		if owner == LOCAL_ID and cam then
 			local dir = (self.vis2 :: CFrame):VectorToObjectSpace(cam.CFrame.LookVector)
 			yawT = math.atan2(-dir.X, -dir.Z)
+			-- Cámara casi atrás: el ángulo salta de +180° a -180°. Se queda del lado que venía (Lucas
+			-- 2026-12-04: la cabeza miraba de un lado al otro súper rápido).
+			if math.abs(yawT) > 2.3 and look.tyaw ~= 0 then
+				yawT = math.abs(yawT) * math.sign(look.tyaw)
+			end
 			pitchT = math.asin(math.clamp(dir.Y, -1, 1)) + 0.25 -- la cámara mira un poco hacia abajo
 		else
 			local m = (self.model :: Model):GetAttribute("Mirar")
@@ -1204,7 +1217,10 @@ function CreatureAnimator:_lookAround(dt: number, move: number)
 		-- la cabeza (pedido de Lucas 2026-12-02). El combate usa el mismo giro (atributo Mirar).
 		local act = self.action.name
 		local aimed = act == "Mordisco" or act == "Cabezazo" or act == "Mazazo" or act == "Picazo"
-		local busy = self.pose.dig.x > 0.01 or self.pose.rest.x > 0.05 or (act ~= nil and not aimed)
+		local busy = self.pose.dig.x > 0.01
+			or self.pose.rest.x > 0.05
+			or (self.floatRest or 0) > 0.3
+			or (act ~= nil and not aimed)
 		look.tyaw = if busy then 0 else math.clamp(yawT, -1.3, 1.3)
 		-- Picón es alta: el Picazo baja la cabeza bastante más si la cámara mira hacia abajo.
 		look.tpitch = if busy then 0 else math.clamp(pitchT, if act == "Picazo" then -1.2 else -0.6, 0.5)
@@ -1394,7 +1410,8 @@ function CreatureAnimator:_chains(dt: number)
 				local sw = self.swimW.x
 				if sw > 0.01 then
 					sag -= (c.rest0[i] + 0.015 * i) * sw
-					local amp = if self.croc then 0.1 + 0.25 * (self.swimSpd or 0) else 0.1
+					local amp = (if self.croc then 0.1 + 0.25 * (self.swimSpd or 0) else 0.1)
+						* (1 - 0.8 * math.clamp((self.floatRest or 0) * 2 - 1, 0, 1))
 					wave += math.sin(self.swimPhase * TAU - i * 0.9) * amp * sw
 				end
 			end
@@ -1667,9 +1684,10 @@ function CreatureAnimator:_action(dt: number): (number, ActionOut)
 		out.rear = rear
 	elseif name == "Picazo" then
 		-- Picón (Lucas 2026-12-03): abre la boca y pone la cabeza de costado (horizontal), estira el cuello y
-		-- muerde como un T-rex; cierra de golpe en el impacto y vuelve. El lado alterna en cada golpe.
+		-- muerde como un T-rex; cierra de golpe en el impacto y vuelve. Alterna: cabeza a un lado, al otro, o
+		-- derecha (picotazo recto estirando el cuello) (Lucas 2026-12-04).
 		-- Estira el cuello entero hacia donde muerde (sigue a la cámara, también hacia abajo).
-		local side = if (id or 0) % 2 == 0 then 1 else -1
+		local side = ({ 1, -1, 0 })[(id or 0) % 3 + 1]
 		local k = a.t
 		local neckP, lunge, roll, jaw, stretch
 		if k < 0.3 then
@@ -1882,7 +1900,8 @@ function CreatureAnimator:update(dt: number)
 	if sw > 0.001 then
 		bodyPitch *= 1 - sw
 		rearPitch *= 1 - sw
-		bodyY = lerp(bodyY, math.sin(t * 1.7) * 0.04 * L, sw)
+		local still = 1 - 0.75 * math.clamp((self.floatRest or 0) * 2 - 1, 0, 1) -- dormida casi no se mece
+		bodyY = lerp(bodyY, math.sin(t * (1.7 - 0.7 * (self.floatRest or 0))) * 0.04 * L * still, sw)
 		if self.croc then
 			swimYaw = math.sin(self.swimPhase * TAU) * 0.13 * math.min(self.swimSpd or 0, 1) * sw
 		end
@@ -2108,7 +2127,10 @@ function CreatureAnimator:update(dt: number)
 		-- cocodrilo), las demás con la cabeza entera afuera.
 		if headM and self.surfaceY and sw > 0.05 then
 			local head = headM.Part1 :: BasePart
-			local want = self.surfaceY + head.Size.Y * (if self.croc then 0.05 else 0.55)
+			-- Echada flotando baja la cabeza hasta el nivel del agua: parece que la cabeza flota sola.
+			local fr = math.min(1, 2 * (self.floatRest or 0))
+			local want = self.surfaceY
+				+ head.Size.Y * lerp(if self.croc then 0.05 else 0.55, if self.croc then -0.12 else 0.2, fr)
 			local base = ((self.neck[1].Part0 :: BasePart).CFrame * self.neck[1].C0).Position
 			local reach = math.max(0.5, (head.Position - base).Magnitude)
 			self.swimNeck =
@@ -2138,14 +2160,27 @@ function CreatureAnimator:update(dt: number)
 	if jawM then
 		jawM.Transform = CFrame.Angles(act.jaw + eat * math.max(0, math.sin(t * 9)) * -0.25, 0, 0)
 	end
-	-- Ojos: dormida (también flotando) o muerta los cierra.
-	if #self.lids > 0 and self.eyesShut ~= self.eyesClosed then
-		self.eyesShut = self.eyesClosed
-		for _, e in self.eyes do
-			e.Transparency = if self.eyesClosed then 1 else 0
+	-- Ojos: dormida (también flotando) o muerta los cierra. Despierta pestañea cada 3-6 s: el ojo se tapa con
+	-- el párpado (color pico) un instante (Lucas 2026-12-04).
+	if #self.lids > 0 then
+		local blink = false
+		if not self.eyesClosed then
+			local at = self.blinkAt or (t + (self.rng :: Random):NextNumber(1, 5))
+			if t >= at + 0.15 then
+				at = t + (self.rng :: Random):NextNumber(3, 6)
+			end
+			self.blinkAt = at
+			blink = t >= at
 		end
-		for _, l in self.lids do
-			l.Transparency = if self.eyesClosed then 0 else 1
+		local shut = self.eyesClosed or blink
+		if self.eyesShut ~= shut then
+			self.eyesShut = shut
+			for _, e in self.eyes do
+				e.Transparency = if shut then 1 else 0
+			end
+			for _, l in self.lids do
+				l.Transparency = if shut then 0 else 1
+			end
 		end
 	end
 

@@ -602,13 +602,14 @@ local function waterSpot(b: Brain): (Vector3?, Vector3?)
 	local best, bestD = nil, math.huge
 	for _, w in CollectionService:GetTagged("Bebedero") do
 		if w:IsA("BasePart") then
-			local d = flat(w.Position - pos).Magnitude
+			-- Distancia a la orilla (el lago del centro es grande y es la única agua del zoo).
+			local d = flat(w.Position - pos).Magnitude - (w:GetAttribute("Radio") :: number? or 10)
 			if d < bestD then
 				best, bestD = w, d
 			end
 		end
 	end
-	if not best or bestD > 160 then
+	if not best or bestD > 260 then
 		return nil, nil
 	end
 	local c = best.Position

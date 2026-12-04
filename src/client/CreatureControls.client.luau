@@ -332,7 +332,13 @@ local function lookOf(s: State): Vector2?
 		return nil
 	end
 	local dir = root.CFrame:VectorToObjectSpace(cam.CFrame.LookVector)
-	return Vector2.new(math.atan2(-dir.X, -dir.Z), math.asin(math.clamp(dir.Y, -1, 1)) + 0.25)
+	local yaw = math.atan2(-dir.X, -dir.Z)
+	-- Cámara casi atrás: el ángulo salta de +180° a -180°; se mantiene el lado anterior (si no, la cabeza
+	-- giraba de un lado al otro sin parar).
+	if math.abs(yaw) > 2.3 and s.lookSent.X ~= 0 then
+		yaw = math.abs(yaw) * math.sign(s.lookSent.X)
+	end
+	return Vector2.new(yaw, math.asin(math.clamp(dir.Y, -1, 1)) + 0.25)
 end
 
 local function sendLook(s: State, force: boolean?)

@@ -428,3 +428,11 @@ Errores que ya se resolvieron y no hay que reintroducir:
   recogidas al echarse (`lieTuck`): el pie se queda en el piso y se corre bajo el hombro mientras baja el
   pecho; la pose exacta recién al final (antes se doblaban en el aire, tiesas). (4) Nadando la cabeza se
   nivela midiendo hocico vs. cabeza. (5) La profundidad de salida del agua = la de entrada (histéresis mínima).
+- **Correcciones de Picón (04/12)**: (1) el pie aparte (`leg.foot`) también descuenta `rearPitch`: si no,
+  queda paralelo al cuerpo inclinado y con la punta clavada en el piso. (2) La mirada del jugador
+  (`atan2` del giro de la cámara) salta de +180° a -180° con la cámara atrás: mantener el lado anterior
+  cuando |giro| > 2.3 (en el animador y en el atributo `Mirar` del cliente), si no la cabeza tiembla de un
+  lado al otro. (3) Echada/dormida en el agua: `floatRest` (0,5 / 1) baja la cabeza al ras del agua, no
+  sigue la cámara y, dormida, casi no se mece ni patalea. (4) Pestañeo: el párpado tapa el ojo 0,15 s cada
+  3-6 s. (5) El zoo tiene una sola agua (el lago del centro); `waterSpot` mide la distancia a la orilla,
+  no al centro.
