@@ -1,9 +1,10 @@
 """Texturas pixeladas de flora (mismo lenguaje que las criaturas: 4 píxeles por stud, agrandadas 8x).
 
   python3 tools/flora/gen_tex.py
-Escribe un atlas por árbol en assets/textures/flora/<arbol>_atlas.png: 128x64 px (guardado a 1024x512).
-  Columnas 0-1 (64x64): 4 tonos de follaje en 2x2, cada uno de 32x32 px = 8x8 studs, tileable.
-  Columnas 2-3: corteza clara (arriba) y oscura (abajo, base del tronco), 64x32 px cada una.
+Por árbol escribe en assets/textures/flora/:
+  <arbol>_hojas.png         64x64 px: 4 tonos de follaje en 2x2, cada uno de 32x32 px = 8x8 studs
+  <arbol>_corteza.png       64x64 px, se repite (16x16 studs)
+  <arbol>_corteza_base.png  64x64 px, más oscura, para la base del tronco
 """
 
 import os
@@ -80,20 +81,24 @@ def corteza(img, ox, oy, base, crack, r):
         col += w
 
 
-def atlas(nombre, tonos, cortezas, seed):
-    """tonos: 4 verdes (medio, claro, oscuro, muy claro). cortezas: 2 funciones (arriba, abajo)."""
+def texturas(nombre, tonos, cortezas, seed):
+    """<arbol>_hojas.png: 4 tonos de follaje en 2x2 (64x64 px). tonos = medio, claro, oscuro, muy claro.
+    <arbol>_corteza.png y <arbol>_corteza_base.png: 64x64 px, se repiten sobre el tronco."""
     r = random.Random(seed)
-    img = Image.new("RGB", (128, 64))
-    for i, t in enumerate(tonos):
-        follaje(img, (i % 2) * 32, (i // 2) * 32, t, r)
-    for k, fn in enumerate(cortezas):
-        fn(img, 64, 32 * k, r)
     os.makedirs(OUT, exist_ok=True)
-    img.resize((128 * UPSCALE, 64 * UPSCALE), Image.NEAREST).save(os.path.join(OUT, f"{nombre}_atlas.png"))
+    hojas = Image.new("RGB", (64, 64))
+    for i, t in enumerate(tonos):
+        follaje(hojas, (i % 2) * 32, (i // 2) * 32, t, r)
+    hojas.resize((64 * UPSCALE, 64 * UPSCALE), Image.NEAREST).save(os.path.join(OUT, f"{nombre}_hojas.png"))
+    for suf, fn in zip(("corteza", "corteza_base"), cortezas):
+        img = Image.new("RGB", (64, 64))
+        fn(img, 0, 0, r)
+        fn(img, 0, 32, r)
+        img.resize((64 * UPSCALE, 64 * UPSCALE), Image.NEAREST).save(os.path.join(OUT, f"{nombre}_{suf}.png"))
 
 
 def main():
-    atlas(
+    texturas(
         "pino",
         [(58, 104, 44), (74, 124, 52), (40, 80, 36), (92, 140, 60)],
         [
@@ -103,7 +108,7 @@ def main():
         5,
     )
     # drago: verde oliva oscuro y corteza lisa marrón rojiza (como el dibujo)
-    atlas(
+    texturas(
         "drago",
         [(58, 96, 44), (74, 116, 52), (38, 68, 34), (92, 134, 62)],
         [

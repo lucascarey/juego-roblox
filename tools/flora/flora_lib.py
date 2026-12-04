@@ -193,9 +193,14 @@ ATLAS_PX = (128, 64)  # tamaño lógico del atlas en píxeles (antes de agrandar
 PPS = 4  # píxeles por stud
 
 
-def box(bm, center, axis, length, width, depth, tile, roll=0.0, rng=None, weights=None, bone=None):
-    """Caja orientada: 'axis' es la dirección del largo. UV en píxeles reales (4 px/stud) dentro
-    de 'tile' = (x, y, w, h) en píxeles del atlas, con desplazamiento aleatorio para que no se repita."""
+def box(bm, center, axis, length, width, depth, tile, roll=0.0, rng=None, weights=None, bone=None, atlas=None):
+    """Caja orientada: 'axis' es la dirección del largo.
+
+    tile = (x, y, w, h) en píxeles de un atlas de tamaño 'atlas' (por defecto ATLAS_PX): la cara toma
+    un recorte de ese tamaño real (4 px/stud) con desplazamiento aleatorio.
+    tile = None: textura que se repite (corteza). La UV sale de las medidas reales de la cara,
+    así que el píxel mide lo mismo que en las criaturas aunque la caja sea enorme.
+    """
     uv = bm.loops.layers.uv.verify()
     ax = Vector(axis).normalized()
     side = ax.cross(Vector((0, 0, 1)))
@@ -215,7 +220,6 @@ def box(bm, center, axis, length, width, depth, tile, roll=0.0, rng=None, weight
                 if weights is not None and bone:
                     weights.append((v, bone))
     faces = [
-        # (esquinas en orden, ancho en studs, alto en studs)
         ([(-1, -1, -1), (1, -1, -1), (1, -1, 1), (-1, -1, 1)], width, length),
         ([(1, 1, -1), (-1, 1, -1), (-1, 1, 1), (1, 1, 1)], width, length),
         ([(1, -1, -1), (1, 1, -1), (1, 1, 1), (1, -1, 1)], depth, length),
@@ -223,14 +227,43 @@ def box(bm, center, axis, length, width, depth, tile, roll=0.0, rng=None, weight
         ([(-1, -1, 1), (1, -1, 1), (1, 1, 1), (-1, 1, 1)], width, depth),
         ([(-1, 1, -1), (1, 1, -1), (1, -1, -1), (-1, -1, -1)], width, depth),
     ]
-    tx, ty, tw, th = tile
-    W, H = ATLAS_PX
+    W, H = atlas or ATLAS_PX
     for keys, fw, fh in faces:
         f = bm.faces.new([corners[k] for k in keys])
-        pw, ph = min(fw * PPS, tw), min(fh * PPS, th)
-        ox = tx + ((rng.uniform(0, tw - pw)) if rng else 0)
-        oy = ty + ((rng.uniform(0, th - ph)) if rng else 0)
-        # Roblox/Blender: v=0 abajo; el atlas se dibuja con y hacia abajo
+        if tile is None:
+            # repetición: textura de W x H px; desplazamiento al azar para que las cajas no coincidan
+            ox = rng.uniform(0, W) if rng else 0
+            oy = rng.uniform(0, H) if rng else 0
+            pw, ph = fw * PPS, fh * PPS
+        else:
+            tx, ty, tw, th = tile
+            pw, ph = min(fw * PPS, tw), min(fh * PPS, th)
+            ox = tx + ((rng.uniform(0, tw - pw)) if rng else 0)
+            oy = ty + ((rng.uniform(0, th - ph)) if rng else 0)
         quad = [(ox, oy + ph), (ox + pw, oy + ph), (ox + pw, oy), (ox, oy)]
         for lp, (px, py) in zip(f.loops, quad):
             lp[uv].uv = (px / W, 1 - py / H)
+
+
+def pixel_mat(name, path):
+    """Material con textura pixelada (filtro 'Closest', como en Roblox con píxeles grandes)."""
+    m = image_mat(name, path)
+    m.node_tree.nodes["Image Texture"].interpolation = "Closest"
+    return m
+
+
+def export_fbx(out):
+    import os
+
+    os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+    bpy.ops.object.select_all(action="SELECT")
+    bpy.ops.export_scene.fbx(
+        filepath=out,
+        use_selection=True,
+        add_leaf_bones=False,
+        axis_forward="-Z",
+        axis_up="Y",
+        apply_unit_scale=True,
+        path_mode="COPY",
+        embed_textures=False,
+    )

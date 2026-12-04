@@ -42,3 +42,14 @@ def render(path, target=Vector((0, 0, 0)), dist=40, height=10, angle=-0.6, res=(
     cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()
     sc.render.filepath = path
     bpy.ops.render.render(write_still=True)
+
+
+def add_musgo(at):
+    """Caja rosa del tamaño de un Musgo adulto (23 x 4 x 11 studs) para comparar escala."""
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(at[0], at[1], 5.5))
+    m = bpy.context.active_object
+    m.scale = (23, 4, 11)
+    mm = bpy.data.materials.new("musgo")
+    mm.use_nodes = True
+    mm.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.9, 0.35, 0.45, 1)
+    m.data.materials.append(mm)
