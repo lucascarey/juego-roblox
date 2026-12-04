@@ -31,7 +31,7 @@ S = float(os.environ.get("FLORA_ESCALA", "2.35"))  # 2.35 = ~80 studs de alto (d
 r = random.Random(int(os.environ.get("FLORA_SEMILLA", "31")))
 F.reset()
 
-TRUNK_H = 13.0 * S
+TRUNK_H = 15.0 * S
 CANOPY_Z = 17.0 * S
 CANOPY_TOP = 34.0 * S
 CANOPY_R = 30.0 * S
@@ -50,8 +50,8 @@ for k in range(4):
     a = k / 4 * math.tau + 0.3
     off = Vector((math.cos(a), math.sin(a), 0)) * 1.6 * S
     lean = Vector((math.cos(a), math.sin(a), 0)) * 0.6 * S
-    seg(off + Vector((0, 0, -0.5 * S)), off + lean + Vector((0, 0, 6 * S)), 4.2 * S, base=True)
-    seg(off + lean + Vector((0, 0, 5.5 * S)), off + lean * 1.6 + Vector((0, 0, TRUNK_H)), 3.6 * S)
+    seg(off + Vector((0, 0, -0.5 * S)), off + lean + Vector((0, 0, 6 * S)), 5.2 * S, base=True)
+    seg(off + lean + Vector((0, 0, 5.5 * S)), off + lean * 1.6 + Vector((0, 0, TRUNK_H)), 4.4 * S)
 # contrafuertes en la base
 for k in range(6):
     a = k / 6 * math.tau
@@ -77,17 +77,17 @@ for k in range(N):
         side = Vector((-out.y, out.x, 0)) * (1 if j else -1)
         e = q + side * r.uniform(4, 8) * S + Vector((0, 0, r.uniform(4, 7) * S))
         seg(q, e, 1.0 * S)
-    lobes.append((p2 + Vector((0, 0, 4 * S)), r.uniform(0.38, 0.48) * CANOPY_R))
+    lobes.append((p2 + Vector((0, 0, 7 * S)), r.uniform(0.34, 0.44) * CANOPY_R))
     for t in (0.35, 0.55, 0.75, 0.95):
         root_spots.append(p1.lerp(p2, t) if t > 0.45 else p0.lerp(p1, t * 2))
-lobes.append((Vector((0, 0, CANOPY_Z + 8 * S)), 0.45 * CANOPY_R))
+lobes.append((Vector((0, 0, CANOPY_Z + 10 * S)), 0.42 * CANOPY_R))
 
 # --- raíces aéreas: cuelgan rectas hasta el suelo (las gruesas ya se hicieron pilares) ------------
 for p in root_spots:
-    for _ in range(r.randint(1, 3)):
+    for _ in range(1 if r.random() < 0.7 else 2):
         top = p + Vector((r.uniform(-2, 2) * S, r.uniform(-2, 2) * S, 0))
-        thick = r.random() < 0.25
-        w = (r.uniform(1.0, 1.5) if thick else r.uniform(0.35, 0.6)) * S
+        thick = r.random() < 0.12
+        w = (r.uniform(0.9, 1.2) if thick else r.uniform(0.3, 0.45)) * S
         # algunas finas no llegan al suelo: cuelgan a medio camino
         bottom_z = 0.0 if (thick or r.random() < 0.65) else top.z * r.uniform(0.3, 0.6)
         seg(Vector((top.x, top.y, bottom_z)), top, w, base=bottom_z < 1)
