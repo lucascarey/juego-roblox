@@ -780,14 +780,21 @@ function CreatureAnimator:_locomotion(dt: number)
 		local digger = dig > 0.01 and leg.front and not leg.left
 		-- Pisotón: se para en las traseras con las delanteras recogidas y después las baja de golpe.
 		local rear = if leg.front then self.rear or 0 else 0
+		local armRoll = 0 -- Picón parada: codo apenas hacia afuera (el antebrazo vuelve hacia adentro)
 		if rear > 0.01 then
 			-- Parada en dos patas (Picón): brazo colgando apenas adelante y antebrazo doblado hacia adelante, como
 			-- en la planilla. Las demás (pisotón de la Vigía): delanteras recogidas hacia arriba.
 			local rk = math.min(rear, 1)
 			-- Picón parada: brazos de espinosaurio/T-rex (Lucas 2026-12-04), el brazo cuelga apenas hacia atrás
 			-- desde el hombro, el codo queda atrás y el antebrazo va hacia adelante y abajo con la mano colgando.
-			hipA = lerp(hipA, if self.uprightSp then -1.05 else 0.9, rk)
-			kneeA = lerp(kneeA, if self.uprightSp then 1.3 else -1.6, rk)
+			-- Postura natural, no dura (Lucas 2026-12-04): codos apenas afuera, antebrazos hacia adentro, manos y
+			-- dedos caídos hacia adelante, y un vaivén lento con la respiración.
+			local sway = if self.uprightSp then math.sin(self.t * 1.3 + (if leg.left then 0 else 0.7)) * 0.04 else 0
+			hipA = lerp(hipA, if self.uprightSp then -0.95 + sway else 0.9, rk)
+			kneeA = lerp(kneeA, if self.uprightSp then 1.1 + sway else -1.6, rk)
+			if self.uprightSp then
+				armRoll = 0.22 * rk * (if leg.left then 1 else -1)
+			end
 		end
 		-- Coz (patada de caballo): las traseras se recogen y patean hacia atrás. Corriendo, las delanteras siguen
 		-- con el galope y solo las traseras patean.
@@ -852,7 +859,7 @@ function CreatureAnimator:_locomotion(dt: number)
 			end
 		end
 		local pw = leg.plantW.x * (1 - lieFold) * (1 - kick)
-		local hipT = CFrame.Angles(hipX, 0, hipZ)
+		local hipT = CFrame.Angles(hipX, 0, hipZ + armRoll)
 		local sitK = if self.sit then smooth(math.clamp(pose.sit.x, 0, 1)) else 0
 		if sitK > 0.01 and leg.plant and leg.lower then
 			-- Sentándose: el pie va de donde estaba a su lugar de sentada (delanteras adelante y estiradas,
@@ -988,7 +995,7 @@ function CreatureAnimator:_locomotion(dt: number)
 		end
 		leg.upper.Transform = hipT
 		if leg.lower then
-			leg.lower.Transform = CFrame.Angles(kneeA, 0, 0)
+			leg.lower.Transform = CFrame.Angles(kneeA, 0, -1.7 * armRoll)
 			-- Metatarso paralelo al muslo (deshace el giro de la rodilla). En el vuelo el tobillo se cierra
 			-- (el talón sube y el pie se recoge) y los dedos cuelgan: así se ven las tres articulaciones.
 			local metaA = 0
@@ -1020,8 +1027,19 @@ function CreatureAnimator:_locomotion(dt: number)
 				local level = -(if leg.front then self.lastChestPitch or 0 else self.rearPitch or 0)
 				-- Mano: parada en dos patas cuelga del antebrazo (brazos de T-rex), no se aplana.
 				local flat = if leg.front then 1 - math.min(rear, 1) else 1
+				local droop = if leg.elbow then -0.75 * math.min(rear, 1) else 0 -- mano caída hacia adelante
+				if leg.elbow then
+					local side = if leg.left then "L" else "R"
+					for j = 1, 3 do
+						local f = self.m["PawFinger" .. j .. side]
+						if f then
+							f.Transform = CFrame.Angles(-0.4 * math.min(rear, 1), 0, 0) -- dedos relajados, caídos
+						end
+					end
+				end
 				leg.foot.Transform = CFrame.Angles(
 					(-(hx + kneeA + metaA) * (1 - 0.6 * self.pose.air.x) + curl + level) * (1 - sw) * flat
+						+ droop
 						+ (if self.croc then -1.5 * sw else 0),
 					0,
 					0
