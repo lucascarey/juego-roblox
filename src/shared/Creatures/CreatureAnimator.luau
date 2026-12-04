@@ -1974,7 +1974,6 @@ function CreatureAnimator:update(dt: number)
 			+ 0.5 * self.turnLag
 			- 1.2 * swimYaw
 		local pitch = self.look.pitch.x * calm + nod - (bodyPitch + rearPitch + chestPitch) - self.ground.pitch.x * 0.5
-		pitch += self.swimNeck * sw -- nadando: la cabeza a la altura justa del agua (se mide abajo)
 		-- Acostada baja un poco la cabeza; dormida la apoya en el suelo. Excavando mira el pozo.
 		pitch += breath * 0.02 * sleep + act.neckPitch + (self.headLift or 0)
 		pitch -= 0.22 * pose.crouch.x -- agazapada: cabeza baja y adelante, al ras del cuerpo
@@ -2052,6 +2051,12 @@ function CreatureAnimator:update(dt: number)
 			-- Nadando como cocodrilo: el cuello sube un poco más (la cabeza se nivela abajo).
 			if self.croc and i == 1 then
 				px += 0.35 * sw
+			end
+			-- Nadando: el cuello (no la cabeza, que se nivela aparte) lleva la cabeza a la altura justa del
+			-- agua (se mide abajo). Repartido con la cabeza no alcanzaba: Picón quedaba con la cabeza 3 studs
+			-- arriba del agua (cuello de T-rex casi vertical).
+			if i < n or n == 1 then
+				px += self.swimNeck * sw / math.max(1, n - 1)
 			end
 			-- Gira a los costados alrededor de la vertical del mundo vista desde esta articulación (ya con el
 			-- cuerpo inclinado y los tramos anteriores puestos): con el eje propio del tramo la cabeza se ladeaba.
@@ -2134,7 +2139,7 @@ function CreatureAnimator:update(dt: number)
 			local base = ((self.neck[1].Part0 :: BasePart).CFrame * self.neck[1].C0).Position
 			local reach = math.max(0.5, (head.Position - base).Magnitude)
 			self.swimNeck =
-				math.clamp(self.swimNeck + math.clamp((want - head.Position.Y) / reach, -0.3, 0.3) * 3 * dt, -1, 1.2)
+				math.clamp(self.swimNeck + math.clamp((want - head.Position.Y) / reach, -0.3, 0.3) * 3 * dt, -2.6, 1.2)
 		else
 			self.swimNeck = math.max(0, math.abs(self.swimNeck) - dt) * math.sign(self.swimNeck)
 		end

@@ -435,4 +435,5 @@ Errores que ya se resolvieron y no hay que reintroducir:
   lado al otro. (3) Echada/dormida en el agua: `floatRest` (0,5 / 1) baja la cabeza al ras del agua, no
   sigue la cámara y, dormida, casi no se mece ni patalea. (4) Pestañeo: el párpado tapa el ojo 0,15 s cada
   3-6 s. (5) El zoo tiene una sola agua (el lago del centro); `waterSpot` mide la distancia a la orilla,
-  no al centro.
+  no al centro. (6) El ajuste de altura de la cabeza nadando (`swimNeck`) va sólo a los tramos del cuello: repartido
+  con la cabeza (que se nivela aparte) no alcanzaba y Picón nadaba con la cabeza 3 studs arriba del agua.
