@@ -39,6 +39,12 @@ export type Stats = {
 	-- "Plantas" (default), "Carne" o "Omnivoro". Lucas 2026-12-03: carnívoras y omnívoras se alimentan SOLO
 	-- de cadáveres; herbívoras SOLO de vegetación comestible (la comida en detalle se modela más adelante).
 	diet: string?,
+	-- Nado en el agua honda (Swim.luau). Sin esto camina por el fondo (Hermitaño).
+	--   style "Cocodrilo": patas pegadas, serpentea rápido con la espalda afuera (Picón).
+	--   style "Remo": patalea despacio con medio cuerpo hundido y la cabeza afuera.
+	swim: { style: string, speed: number, sprint: number }?,
+	armElbow: boolean?, -- las delanteras son brazos: el codo dobla hacia atrás (Picón, como un espinosaurio)
+	idleUpright: boolean?, -- quieta se para en las patas traseras (Picón); camina y corre en cuatro
 }
 
 -- Conducta de la especie como NPC (pedido de Lucas 2026-12-02).
@@ -55,8 +61,12 @@ export type Behavior = {
 	--   "Jauria": caza en manada desde el sigilo, ataca en ráfaga, se repliega y rodea (Grieta).
 	--   "Enterrador": ante el peligro se entierra y espera a que pase (Hermitaño).
 	--   "Manso": tranquila; si la atacan devuelve un golpe y la manada escapa junta (Vigía).
+	--   "Solitario": tranquila y sola; pelea si la atacan y, muerta de hambre sin carroña cerca, ataca a una
+	--     criatura más chica (Picón, omnívora).
 	style: string?,
 	territory: number?, -- radio de su territorio alrededor de la casa (Territorial)
+	water: boolean?, -- le gusta el agua: explora y descansa en el lago (Picón)
+	graze: boolean?, -- omnívora que también pasta (Picón); las demás carnívoras/omnívoras no
 	nocturnal: boolean?, -- activa de noche: no duerme de noche (Grieta caza)
 }
 
@@ -83,6 +93,7 @@ local SpeciesStats: { [string]: Stats } = {
 		frontAttack = "Cabezazo",
 		-- En familia (madre, joven y cría), pastando en el pasto abierto.
 		ai = { social = "Familia", roam = 24, openGround = true, flee = 0.5, style = "Territorial", territory = 30 },
+		swim = { style = "Remo", speed = 3.5, sprint = 5.5 },
 	},
 	-- Especie 2: cazadora liviana y atlética; su arma es la boca en estrella.
 	Grieta = {
@@ -122,6 +133,7 @@ local SpeciesStats: { [string]: Stats } = {
 			style = "Jauria",
 			nocturnal = true,
 		},
+		swim = { style = "Remo", speed = 4, sprint = 6.5 },
 	},
 	-- Especie 3: acorazada, lenta y resistente; se entierra y queda intocable.
 	Hermitano = {
@@ -183,6 +195,39 @@ local SpeciesStats: { [string]: Stats } = {
 		-- Tranquila, en manada (Lucas 2026-12-03: si la atacan devuelve una patada o un cabezazo y la manada
 		-- escapa junta, como ciervos).
 		ai = { social = "Manada", roam = 30, flee = 0.2, style = "Manso" },
+		swim = { style = "Remo", speed = 3.5, sprint = 5 },
+	},
+	-- Especie 5: omnívora grande y solitaria que vive en el agua. Quieta se para en dos patas, camina y corre en
+	-- cuatro, y nada como un cocodrilo (mucho más rápido que las demás).
+	Picon = {
+		walk = 8,
+		sprint = 22,
+		jumpPower = 22, -- pesada: salta poco
+		jumpGravity = 0.6,
+		jumpForward = 6,
+		maxHealth = 160,
+		stamina = 110,
+		sprintCost = 15,
+		jumpCost = 28,
+		staminaRegen = 12,
+		regenRest = 3,
+		regenSleep = 7,
+		standUpRest = 2.4,
+		standUpSleep = 4.5,
+		damageTail = 0,
+		damageHead = 12,
+		damage = { Picazo = 26, Pisoton = 22 },
+		primary = "Picazo", -- estira el cuello y muerde con la cabeza de costado (como un T-rex)
+		secondary = "Pisoton", -- se para en dos patas y baja las delanteras de golpe
+		frontAttack = "Picazo",
+		diet = "Omnivoro",
+		idleUpright = true,
+		armElbow = true, -- brazos finos de espinosaurio con 3 dedos largos (Lucas 2026-12-04)
+		lieTuck = true, -- echada con las delanteras recogidas bajo el pecho, como la Vigía (Lucas 2026-12-03)
+		swim = { style = "Cocodrilo", speed = 14, sprint = 26 },
+		-- Solitaria y tranquila, le gusta el agua; pelea si la atacan y, muerta de hambre sin carroña cerca,
+		-- puede atacar a una más chica (CreatureAI: "Solitario").
+		ai = { social = "Solitaria", roam = 40, flee = 0.3, style = "Solitario", water = true, graze = true },
 	},
 }
 

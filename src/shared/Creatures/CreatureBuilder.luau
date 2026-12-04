@@ -200,6 +200,12 @@ function CreatureBuilder.build(def: SpeciesDef, at: CFrame, opts: BuildOptions?)
 	if lowest < math.huge then
 		model:PivotTo(model:GetPivot() + Vector3.new(0, at.Position.Y - lowest, 0))
 	end
+	-- Altura del cuerpo parada y su alto: con eso se decide cuándo nada y a qué altura flota (Swim.luau).
+	local rear = byName.Rear
+	if rear then
+		model:SetAttribute("AlturaCuerpo", rear.Position.Y - at.Position.Y)
+		model:SetAttribute("AltoCuerpo", rear.Size.Y)
+	end
 
 	return model
 end

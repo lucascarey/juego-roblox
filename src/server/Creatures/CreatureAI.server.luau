@@ -39,6 +39,7 @@ local CreatureBuilder = require(ReplicatedStorage.Shared.Creatures.CreatureBuild
 local Growth = require(ReplicatedStorage.Shared.Creatures.Growth)
 local Species = require(ReplicatedStorage.Shared.Creatures.Species)
 local SpeciesStats = require(ReplicatedStorage.Shared.Creatures.SpeciesStats)
+local Swim = require(ReplicatedStorage.Shared.Creatures.Swim)
 local CreatureBody = require(script.Parent.CreatureBody)
 local CreatureCombat = require(script.Parent.CreatureCombat)
 local Ragdoll = require(script.Parent.Ragdoll)
@@ -133,6 +134,9 @@ export type Brain = {
 	groundPos: Vector3?,
 	obstacle: Vector3,
 	lastDebug: number,
+	-- Nado (Swim.luau): se mide junto con el suelo.
+	swimming: boolean,
+	surfaceY: number?,
 }
 
 local brains: { [Model]: Brain } = {}
@@ -250,6 +254,8 @@ local function track(inst: Instance)
 		groundPos = nil,
 		obstacle = Vector3.zero,
 		lastDebug = 0,
+		swimming = false,
+		surfaceY = nil,
 	}
 	-- Vida: la que traiga (al eclosionar, al rearmar el zoo) o la máxima para su edad y tamaño.
 	local maxHp = stats.maxHealth * SpeciesStats.ageScale(age)
@@ -539,14 +545,46 @@ local function findPrey(b: Brain, range: number, pack: boolean): (Model?, number
 	return best, bestD
 end
 
--- El lugar más abierto entre varios candidatos (lejos de árboles, paredes y cercos).
+-- El lago más cercano (Bebedero con atributo Lago), si está a mano.
+local function nearestLake(pos: Vector3, range: number): BasePart?
+	local best, bestD = nil, range
+	for _, w in CollectionService:GetTagged("Bebedero") do
+		if w:IsA("BasePart") and w:GetAttribute("Lago") then
+			local d = flat(w.Position - pos).Magnitude
+			if d < bestD then
+				best, bestD = w, d
+			end
+		end
+	end
+	return best
+end
+
+-- El lugar más abierto entre varios candidatos (lejos de árboles, paredes y cercos). Las que no son de agua
+-- no eligen ir a nadar al lago hondo (sin cercos ya no hay nada que las frene); las que aman el agua (Picón)
+-- muchas veces van a pasear al lago.
 local function openSpot(b: Brain, center: Vector3, radius: number): Vector3
+	if b.ai.water and b.rng:NextNumber() < 0.55 then
+		local lake = nearestLake(b.root.Position, 260)
+		if lake then
+			local lr = (lake:GetAttribute("Radio") :: number? or 30) * 0.8
+			local a = b.rng:NextNumber(0, 2 * math.pi)
+			local r = lr * math.sqrt(b.rng:NextNumber())
+			return lake.Position + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
+		end
+	end
+	local prof = if b.ai.water then nil else Swim.profile(b.model)
 	local best, bestN = center, math.huge
-	for _ = 1, if b.ai.openGround then 3 else 1 do
+	for _ = 1, if b.ai.openGround then 3 else 2 do
 		local a = b.rng:NextNumber(0, 2 * math.pi)
 		local r = b.rng:NextNumber(4, math.max(5, radius))
 		local p = center + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
 		local n = 0
+		if prof or not b.stats.swim then
+			local surface, floor = Swim.probe(p)
+			if surface and floor and surface - floor > (if prof then prof.off else 3) then
+				n += 100 -- agua honda: sólo si no hay otra
+			end
+		end
 		if b.ai.openGround then
 			local gy = groundAt(p) or p.Y
 			n = #workspace:GetPartBoundsInRadius(Vector3.new(p.X, gy + 3, p.Z), 9, openParams)
@@ -564,13 +602,14 @@ local function waterSpot(b: Brain): (Vector3?, Vector3?)
 	local best, bestD = nil, math.huge
 	for _, w in CollectionService:GetTagged("Bebedero") do
 		if w:IsA("BasePart") then
-			local d = flat(w.Position - pos).Magnitude
+			-- Distancia a la orilla (el lago del centro es grande y es la única agua del zoo).
+			local d = flat(w.Position - pos).Magnitude - (w:GetAttribute("Radio") :: number? or 10)
 			if d < bestD then
 				best, bestD = w, d
 			end
 		end
 	end
-	if not best or bestD > 160 then
+	if not best or bestD > 260 then
 		return nil, nil
 	end
 	local c = best.Position
@@ -592,6 +631,10 @@ local function tryAttack(b: Brain, enemy: Model, allowBack: boolean): string?
 	end
 	local cf = b.root.CFrame
 	local kinds = { b.stats.frontAttack }
+	-- Picón: a veces se para y pisa en vez de morder.
+	if b.stats.secondary == "Pisoton" and b.rng:NextNumber() < 0.35 then
+		table.insert(kinds, 1, "Pisoton")
+	end
 	if allowBack then
 		if b.stats.damageTail > 0 then
 			table.insert(kinds, "Coletazo")
@@ -916,6 +959,30 @@ local function think(b: Brain)
 			brawl(b, enemy)
 			return
 		end
+	elseif b.style == "Solitario" and adult then
+		-- Picón: tranquila y sola. Si la atacan pelea hasta que el otro se aleja; muerta de hambre y sin
+		-- carroña cerca, ataca a una criatura más chica (después come el cadáver: Carroña).
+		local enemy: Model? = if attacked then threat else nil
+		if not enemy and b.behavior == "Defender" and b.enemy and now - b.since < 10 then
+			local ep = posOf(b.enemy)
+			if ep and CreatureCombat.alive(b.enemy) and flat(ep - pos).Magnitude < perception * 1.5 then
+				enemy = b.enemy
+			end
+		end
+		if not enemy and b.hunger < 0.2 and not CreatureCombat.nearestCorpse(pos, perception * 2.5) then
+			local prey = findPrey(b, perception * 1.2, false)
+			if prey then
+				enemy = prey
+			end
+		end
+		if enemy and not hurt(b, 0.25) then
+			if b.behavior ~= "Defender" or b.enemy ~= enemy then
+				startBehavior(b, "Defender")
+			end
+			b.enemy = enemy
+			brawl(b, enemy)
+			return
+		end
 	elseif b.style == "Manso" and adult then
 		-- Vigía: tranquila. Si la atacan devuelve un golpe y después la manada escapa junta.
 		if attacked and threat and now - b.retaliated > 6 and not hurt(b, 0.3) then
@@ -998,8 +1065,8 @@ local function think(b: Brain)
 	score.Dormir = if b.energy < 0.05 then 1 else 0
 	score.Beber = if b.thirst < 0.5 then (1 - b.thirst) * 0.95 else 0
 	local meat = SpeciesStats.eatsMeat(b.stats)
-	if meat then
-		score.Comer = 0 -- carnívoras y omnívoras no pastan ni sacan comida de la tierra
+	if meat and not ai.graze then
+		score.Comer = 0 -- carnívoras y omnívoras no pastan ni sacan comida de la tierra (Picón sí pasta)
 		score.Excavar = if b.hunger < 0.85 and b.style == "Enterrador" then 0.08 else 0
 	end
 	-- De noche las diurnas duermen toda la noche; las nocturnas (Grieta) no: cazan.
@@ -1074,6 +1141,13 @@ local function think(b: Brain)
 	end
 	if threatNear then
 		score.Dormir, score.Descansar = 0, 0 -- con una amenaza cerca nadie se queda dormido
+	end
+	-- Nadando: sólo las de agua (Picón) se quedan flotando a descansar o dormir; nadando no se come ni se cava.
+	if b.swimming then
+		if not ai.water then
+			score.Dormir, score.Descansar = 0, 0
+		end
+		score.Comer, score.Excavar = 0, 0
 	end
 
 	-- Conductas con duración: no se interrumpen salvo por algo urgente.
@@ -1559,6 +1633,13 @@ local function move(b: Brain, dt: number): CFrame?
 		end
 		want *= math.clamp(1 - math.abs(diff) / 1.6, 0.15, 1)
 	end
+	-- Nadando va a la velocidad de nado de su especie (Picón rápido, las demás lento).
+	local sw = b.stats.swim
+	if b.swimming and sw and want > 0 then
+		local walk = speeds(b)
+		local k = walk / b.stats.walk
+		want = (if b.speed > walk * 1.2 then sw.sprint else sw.speed) * k * math.min(1, want / math.max(0.1, b.speed))
+	end
 	b.cur += math.clamp(want - b.cur, -8 * dt, 5 * dt)
 	if b.cur < 0.05 and want == 0 then
 		b.cur = 0
@@ -1580,13 +1661,21 @@ local function move(b: Brain, dt: number): CFrame?
 		end
 	end
 	-- Suelo: solo se vuelve a medir si se movió (quieta, el suelo no cambia).
+	local prof = Swim.profile(b.model)
 	if not b.groundPos or flat(cf.Position - b.groundPos).Magnitude > 0.3 then
 		b.groundY = groundAt(cf.Position)
 		b.groundPos = cf.Position
+		local swimming, surface = Swim.update(b.model, cf.Position, prof)
+		b.swimming, b.surfaceY = swimming, surface
 	end
 	local gy = b.groundY
 	if gy then
 		local wantY = gy + b.hover
+		if b.swimming and prof and b.surfaceY then
+			-- Flota: el centro del cuerpo a la altura de flote de su especie (y la Root, que va más abajo, igual).
+			local bodyY = b.model:GetAttribute("AlturaCuerpo") :: number? or prof.bodyY
+			wantY = math.max(wantY, b.surfaceY + prof.float - bodyY + b.hover)
+		end
 		if math.abs(cf.Y - wantY) > 0.01 then
 			local y = cf.Y + (wantY - cf.Y) * math.min(1, 10 * dt)
 			cf = CFrame.new(cf.X, y, cf.Z) * cf.Rotation

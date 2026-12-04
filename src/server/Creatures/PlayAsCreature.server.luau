@@ -65,6 +65,7 @@ local function becomeCreature(player: Player, speciesName: string, age: number, 
 	hum.RequiresNeck = false
 	hum.BreakJointsOnDeath = false
 	hum.HipHeight = bodyY - boxY / 2
+	hum:SetAttribute("HipBase", hum.HipHeight) -- en el agua el cliente la sube (Swim)
 	local scale = SpeciesStats.ageScale(age)
 	hum.WalkSpeed = stats.walk * scale
 	hum.UseJumpPower = true
