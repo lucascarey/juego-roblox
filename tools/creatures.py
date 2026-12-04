@@ -1059,7 +1059,7 @@ SALTON_SKINS = [
 def salton():
     """Presa bípeda (referencia de Lucas, 2026-12-04): salta con las dos patas juntas como un canguro. Torso
     inclinado hacia arriba (~30° de la vertical), cabeza horizontal con hocico corto y ojos negros grandes, dos
-    orejas largas y rectas con el interior claro (se animan como antenas: resorte), bracitos recogidos contra
+    orejas largas y rectas con el interior claro (rígidas: con el resorte de antena se caían hacia atrás), bracitos recogidos contra
     el pecho, panza amarilla, patas traseras grandes (muslo adelante, caña atrás, pie largo plano con tres
     dedos), cola gruesa de contrapeso que baja hacia el suelo y púas verdes de la nuca a la punta de la cola."""
     P = []
@@ -1077,10 +1077,10 @@ def salton():
     mirrored(part("Eye", "Head", (0.1, 0.7, 0.7), (0.86, 0.15, -0.25), ramp="dark", flat=True), P)
     mirrored(part("EyeHi", "Eye*", (0.04, 0.2, 0.2), (0.04, 0.15, -0.12), ramp="white", flat=True), P)
     # Orejas: dos tramos (base y punta), hacia arriba y un poco atrás y abiertas; interior claro adelante.
-    mirrored(part("Ant1", "Head", (0.45, 1.4, 0.32), (0.5, 0.7, 0.45), pivot=(0, -0.65, 0), rot=(10, 0, -8)), P)
-    mirrored(part("Ant2", "Ant1*", (0.4, 1.4, 0.3), (0, 0.7, 0), pivot=(0, -0.65, 0), rot=(4, 0, 0)), P)
-    mirrored(part("EarIn1", "Ant1*", (0.26, 1.1, 0.04), (0, 0.05, -0.17), ramp="ear", flat=True), P)
-    mirrored(part("EarIn2", "Ant2*", (0.22, 1.1, 0.04), (0, -0.05, -0.16), ramp="ear", flat=True), P)
+    mirrored(part("Ear1", "Head", (0.45, 1.4, 0.32), (0.5, 0.7, 0.45), pivot=(0, -0.65, 0), rot=(10, 0, -8)), P)
+    mirrored(part("Ear2", "Ear1*", (0.4, 1.4, 0.3), (0, 0.7, 0), pivot=(0, -0.65, 0), rot=(4, 0, 0)), P)
+    mirrored(part("EarIn1", "Ear1*", (0.26, 1.1, 0.04), (0, 0.05, -0.17), ramp="ear", flat=True), P)
+    mirrored(part("EarIn2", "Ear2*", (0.22, 1.1, 0.04), (0, -0.05, -0.16), ramp="ear", flat=True), P)
     # Bracitos recogidos contra el pecho (no caminan): brazo, antebrazo hacia adelante y mano oscura.
     mirrored(part("ArmU", "Chest", (0.45, 1.0, 0.5), (0.9, 0.0, -1.0), pivot=(0, 0.4, 0), rot=(35, 0, 0)), P)
     mirrored(part("ArmL", "ArmU*", (0.4, 0.8, 0.42), (0, -0.45, 0), pivot=(0, 0.35, 0), rot=(-20, 0, 0), ramp="leg"), P)

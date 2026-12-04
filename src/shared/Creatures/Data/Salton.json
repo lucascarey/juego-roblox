@@ -645,7 +645,7 @@
    "skin": null
   },
   {
-   "name": "Ant1L",
+   "name": "Ear1L",
    "parent": "Head",
    "size": [
     0.135,
@@ -714,7 +714,7 @@
    }
   },
   {
-   "name": "Ant1R",
+   "name": "Ear1R",
    "parent": "Head",
    "size": [
     0.135,
@@ -783,8 +783,8 @@
    }
   },
   {
-   "name": "Ant2L",
-   "parent": "Ant1L",
+   "name": "Ear2L",
+   "parent": "Ear1L",
    "size": [
     0.12,
     0.42,
@@ -852,8 +852,8 @@
    }
   },
   {
-   "name": "Ant2R",
-   "parent": "Ant1R",
+   "name": "Ear2R",
+   "parent": "Ear1R",
    "size": [
     0.12,
     0.42,
@@ -922,7 +922,7 @@
   },
   {
    "name": "EarIn1L",
-   "parent": "Ant1L",
+   "parent": "Ear1L",
    "size": [
     0.078,
     0.33,
@@ -945,7 +945,7 @@
   },
   {
    "name": "EarIn1R",
-   "parent": "Ant1R",
+   "parent": "Ear1R",
    "size": [
     0.078,
     0.33,
@@ -968,7 +968,7 @@
   },
   {
    "name": "EarIn2L",
-   "parent": "Ant2L",
+   "parent": "Ear2L",
    "size": [
     0.066,
     0.33,
@@ -991,7 +991,7 @@
   },
   {
    "name": "EarIn2R",
-   "parent": "Ant2R",
+   "parent": "Ear2R",
    "size": [
     0.066,
     0.33,
