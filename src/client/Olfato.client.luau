@@ -252,10 +252,12 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 	end
 
+	-- El mundo (terreno, plantas, piedras) queda como un blanco muy leve y lavado (Lucas 2026-12-02): sin color,
+	-- con poco contraste y un poco de brillo encima de la oscuridad; las criaturas, blancas y fuertes.
 	cc.Saturation = -e
-	cc.Brightness = 0
-	cc.Contrast = 0.2 * e
-	cc.TintColor = Color3.new(1, 1, 1):Lerp(Color3.fromRGB(205, 210, 225), e)
+	cc.Brightness = 0.1 * e
+	cc.Contrast = -0.35 * e
+	cc.TintColor = Color3.new(1, 1, 1):Lerp(Color3.fromRGB(225, 228, 236), e)
 	Lighting.ExposureCompensation = baseExposure + EXPOSURE * e
 	vineta.ImageTransparency = 1 - 0.75 * e
 	for model, m in marks do
