@@ -40,7 +40,18 @@ end
 
 local lastPos: { [Model]: Vector3 } = setmetatable({}, { __mode = "k" }) :: any
 
-RunService.Heartbeat:Connect(function(dt)
+-- Rendimiento: 4 veces por segundo y no cada cuadro. Cada atributo que cambia (Hambre, Sed, Crecimiento,
+-- Age) viaja a todos los clientes: a 60 por segundo eran cientos de mensajes por jugador.
+local TICK = 0.25
+local acc = 0
+
+RunService.Heartbeat:Connect(function(frameDt)
+	acc += frameDt
+	if acc < TICK then
+		return
+	end
+	local dt = acc
+	acc = 0
 	local x = workspace:GetAttribute("CrecimientoX") :: number? or 1
 	for _, p in Players:GetPlayers() do
 		local model = myCreature(p)
@@ -69,8 +80,8 @@ RunService.Heartbeat:Connect(function(dt)
 		food -= dt * spend / (Growth.HUNGER_MINUTES * 60)
 		water -= dt * spend / (Growth.THIRST_MINUTES * 60)
 		local action = model:GetAttribute("Accion")
-		if action == "Comer" and stats.diet == "Carne" then
-			-- Carnívoras comen de un cadáver: le sacan carne (cuando se termina, deja de comer).
+		if action == "Comer" and SpeciesStats.eatsMeat(stats) then
+			-- Carnívoras y omnívoras comen de un cadáver: le sacan carne (cuando se termina, deja de comer).
 			local corpse = CreatureCombat.nearestCorpse(root.Position, 6 + root.Size.Z * 2)
 			if corpse then
 				food += CreatureCombat.eatCorpse(corpse, dt * 0.05) * 2
@@ -83,6 +94,12 @@ RunService.Heartbeat:Connect(function(dt)
 			water += dt / Growth.DRINK_SECONDS
 		end
 		food, water = math.clamp(food, 0, 1), math.clamp(water, 0, 1)
+		-- Sin comida o sin agua la vida baja despacio (Lucas 2026-12-04): ~5 min por cada barra vacía, las dos
+		-- juntas ~2.5 min. Igual que los NPC (CreatureAI).
+		local empty = (if food <= 0 then 1 else 0) + (if water <= 0 then 1 else 0)
+		if empty > 0 then
+			hum.Health = math.max(0, hum.Health - hum.MaxHealth / 300 * empty * dt)
+		end
 		model:SetAttribute("Hambre", food)
 		model:SetAttribute("Sed", water)
 		model:SetAttribute("Crecimiento", Growth.rate(food, water)) -- para el HUD

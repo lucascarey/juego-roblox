@@ -66,9 +66,12 @@ function CreatureBody.regrow(model: Model, age: number): boolean
 		local boxY = frear.Size.Y * 0.6
 		root.Size = Vector3.new(frear.Size.X * 0.85, boxY, (frear.Size.Z + fchest.Size.Z) * 0.85)
 		hum.HipHeight = frear.Position.Y - boxY / 2
+		hum:SetAttribute("HipBase", hum.HipHeight) -- en el agua el cliente la sube (Swim)
 	else
 		root.Size = froot.Size
 	end
+	model:SetAttribute("AlturaCuerpo", fresh:GetAttribute("AlturaCuerpo"))
+	model:SetAttribute("AltoCuerpo", fresh:GetAttribute("AltoCuerpo"))
 	fresh:Destroy()
 	model:SetAttribute("Age", age)
 	-- Avisa a los clientes: rearman el animador con las medidas nuevas.
