@@ -20,8 +20,20 @@ return {
 	},
 	-- Presas: 5 atlas por especie (skins de color; tools/creatures.py SALTON_SKINS / HOCIQUIN_SKINS), en orden.
 	Skins = {
-		Salton = {} :: { string },
-		Hociquin = {} :: { string },
+		Salton = {
+			"rbxassetid://87569943447594", -- naranja (referencia)
+			"rbxassetid://139361691405611", -- arena
+			"rbxassetid://77025813109681", -- gris azulado
+			"rbxassetid://112085691960916", -- óxido
+			"rbxassetid://98777641322315", -- chocolate
+		} :: { string },
+		Hociquin = {
+			"rbxassetid://102308736241708", -- verde azulado (referencia)
+			"rbxassetid://83959768299741", -- caqui
+			"rbxassetid://88066042698199", -- pizarra
+			"rbxassetid://70437105618191", -- terracota
+			"rbxassetid://111916004771258", -- verde bosque
+		} :: { string },
 	},
 	-- 16 px por tile; 4 studs por tile = 4 px por stud, la misma escala en todas las piezas.
 	STUDS_PER_TILE = 4,
