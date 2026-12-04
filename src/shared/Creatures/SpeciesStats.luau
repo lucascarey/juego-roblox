@@ -49,7 +49,6 @@ export type Behavior = {
 	openGround: boolean?, -- prefiere el pasto abierto, lejos de árboles y paredes
 	ambush: boolean?, -- caza al acecho: se agazapa quieta y salta sobre lo que pasa cerca
 	hunter: boolean?, -- con hambre ataca a otras criaturas y jugadores más chicos que ella
-	restBias: number?, -- ganas de descansar aunque no esté cansada (sedentaria: alto)
 	flee: number?, -- 0..1: qué tan rápido huye un adulto (más alto = más miedosa)
 	-- Temperamento (CreatureAI, Lucas 2026-12-03): cómo reacciona ante una amenaza.
 	--   "Territorial": defiende su zona, sus crías y su grupo; avisa y después carga (Musgo).
@@ -58,6 +57,7 @@ export type Behavior = {
 	--   "Manso": tranquila; si la atacan devuelve un golpe y la manada escapa junta (Vigía).
 	style: string?,
 	territory: number?, -- radio de su territorio alrededor de la casa (Territorial)
+	nocturnal: boolean?, -- activa de noche: no duerme de noche (Grieta caza)
 }
 
 local SpeciesStats: { [string]: Stats } = {
@@ -120,6 +120,7 @@ local SpeciesStats: { [string]: Stats } = {
 			hunter = true,
 			flee = 0.4,
 			style = "Jauria",
+			nocturnal = true,
 		},
 	},
 	-- Especie 3: acorazada, lenta y resistente; se entierra y queda intocable.
@@ -145,7 +146,7 @@ local SpeciesStats: { [string]: Stats } = {
 		secondary = "Empujon",
 		frontAttack = "Pinzazo",
 		-- Sedentario en grupos grandes; descansa mucho y se entierra ante el peligro.
-		ai = { social = "Colonia", roam = 9, restBias = 0.35, flee = 0.8, style = "Enterrador" },
+		ai = { social = "Colonia", roam = 9, flee = 0.8, style = "Enterrador" },
 		diet = "Omnivoro", -- come de cadáveres (como carroñero), no pasta
 		burrow = true,
 		armor = 0.6, -- el caparazón aguanta rasguños y golpes

@@ -94,6 +94,12 @@ RunService.Heartbeat:Connect(function(frameDt)
 			water += dt / Growth.DRINK_SECONDS
 		end
 		food, water = math.clamp(food, 0, 1), math.clamp(water, 0, 1)
+		-- Sin comida o sin agua la vida baja despacio (Lucas 2026-12-04): ~5 min por cada barra vacía, las dos
+		-- juntas ~2.5 min. Igual que los NPC (CreatureAI).
+		local empty = (if food <= 0 then 1 else 0) + (if water <= 0 then 1 else 0)
+		if empty > 0 then
+			hum.Health = math.max(0, hum.Health - hum.MaxHealth / 300 * empty * dt)
+		end
 		model:SetAttribute("Hambre", food)
 		model:SetAttribute("Sed", water)
 		model:SetAttribute("Crecimiento", Growth.rate(food, water)) -- para el HUD
