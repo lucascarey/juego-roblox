@@ -871,12 +871,15 @@ function CreatureAnimator:_locomotion(dt: number)
 			-- Grieta y la Vigía) el pie en reposo ya está lejos del eje -Y de la articulación, y medirlo en ese
 			-- marco lo "re-apoyaba" en cada cuadro: el pie seguía a la cadera, la pata no doblaba y al agacharse,
 			-- excavar o morder los pies se hundían o patinaban.
-			local restFoot = hipCF:PointToWorldSpace(leg.restDir * D0)
+			-- Parada en dos patas: el lugar de reposo del pie se mide sin el giro del cuerpo sobre las caderas
+			-- (girado, el "reposo" quedaba adelante y arriba y el pie se re-apoyaba en el aire a cada rato).
+			local hipLevel = if leg.front then hipCF else hipCF * CFrame.Angles(-(self.rearPitch or 0), 0, 0)
+			local restFoot = hipLevel:PointToWorldSpace(leg.restDir * D0)
 			local drift = ((leg.plant :: Vector3) - restFoot) * Vector3.new(1, 0, 1)
 			local height = hipCF.Position.Y - (leg.plant :: Vector3).Y
 			if sitK < 0.01 and lie < 0.02 and (drift.Magnitude > 0.45 * D0 or height < 0.3 * D0) then
-				p = leg.restDir * D0
-				leg.plant = hipCF:PointToWorldSpace(p)
+				leg.plant = restFoot
+				p = hipCF:PointToObjectSpace(restFoot)
 			end
 			-- Se frenó a mitad de paso: al rato acomoda de a un pie los que quedaron lejos de la cadera, con un
 			-- paso corto (con patas largas se veía congelada con las patas abiertas).
