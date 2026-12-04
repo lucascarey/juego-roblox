@@ -175,6 +175,16 @@ def main():
         ],
         23,
     )
+    # secuoya: verde oscuro y corteza rojiza fibrosa
+    texturas(
+        "secuoya",
+        [(48, 92, 40), (64, 112, 48), (32, 66, 30), (80, 128, 58)],
+        [
+            lambda img, x, y, r: corteza_fibrosa(img, x, y, (150, 74, 46), r),
+            lambda img, x, y, r: corteza_fibrosa(img, x, y, (108, 52, 34), r),
+        ],
+        29,
+    )
     print("ok")
 
 
