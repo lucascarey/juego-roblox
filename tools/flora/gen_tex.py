@@ -143,6 +143,16 @@ def main():
         ],
         13,
     )
+    # cedro: verde oscuro azulado y corteza marrón rojiza en placas
+    texturas(
+        "cedro",
+        [(50, 96, 52), (66, 116, 62), (34, 70, 40), (84, 134, 74)],
+        [
+            lambda img, x, y, r: corteza(img, x, y, (132, 74, 48), (58, 36, 26), r),
+            lambda img, x, y, r: corteza(img, x, y, (84, 48, 34), (38, 24, 18), r),
+        ],
+        17,
+    )
     print("ok")
 
 
