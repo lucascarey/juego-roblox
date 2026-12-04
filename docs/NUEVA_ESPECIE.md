@@ -421,3 +421,10 @@ Errores que ya se resolvieron y no hay que reintroducir:
   `Swim.probe`); las de agua (`ai.water`) pasean por el lago (Bebedero con atributo `Lago`).
 - En el sandbox de la nube no se puede correr `luau-analyze` ni procesos en segundo plano en la PC de Lucas
   (modo automático): el servidor http para subir texturas lo arranca Lucas.
+- **Correcciones de Picón (03/12 noche)**: (1) pararse/encabritarse gira el cuerpo sobre las caderas
+  traseras (`backHip`), no sobre el centro: si no, las caderas se corren y los pies "caminan" en el lugar;
+  las traseras descuentan ese giro (`rearPitch`) para quedar verticales. (2) Pies sin metatarso ruedan
+  (despegan con la punta, entran de talón): con el pie siempre plano parecen placas. (3) Delanteras
+  recogidas al echarse (`lieTuck`): el pie se queda en el piso y se corre bajo el hombro mientras baja el
+  pecho; la pose exacta recién al final (antes se doblaban en el aire, tiesas). (4) Nadando la cabeza se
+  nivela midiendo hocico vs. cabeza. (5) La profundidad de salida del agua = la de entrada (histéresis mínima).

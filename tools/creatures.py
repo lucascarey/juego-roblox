@@ -896,19 +896,29 @@ def picon():
     P = []
     # Cuerpo: anca (raíz) sobre las patas largas y pecho inclinado hacia adelante y abajo (las delanteras son
     # más cortas, como en la planilla).
-    P.append(part("Rear", "Root", (4.8, 5.6, 4.6), (0, 10.0, 0.6), skin=body, baby=(1, 1, 0.85)))
-    P.append(part("Chest", "Rear", (4.6, 5.6, 4.6), (0, -0.1, -2.3), pivot=(0, 0, 2.3), rot=(-16, 0, 0),
+    # Torso un poco más largo (Lucas 2026-12-03).
+    P.append(part("Rear", "Root", (4.8, 5.6, 5.3), (0, 10.0, 0.6), skin=body, baby=(1, 1, 0.85)))
+    P.append(part("Chest", "Rear", (4.6, 5.6, 5.3), (0, -0.1, -2.65), pivot=(0, 0, 2.65), rot=(-16, 0, 0),
                   skin=body, baby=(1, 1, 0.85)))
     # Cuello grueso en dos tramos (S) con garganta clara, y la cabeza horizontal.
-    P.append(part("Neck1", "Chest", (2.9, 2.9, 3.2), (0, 1.0, -2.0), pivot=(0, 0, 1.5), rot=(54, 0, 0),
+    P.append(part("Neck1", "Chest", (2.9, 2.9, 3.2), (0, 1.0, -2.35), pivot=(0, 0, 1.5), rot=(54, 0, 0),
                   skin=dict(belly=0.45), baby=0.9))
     P.append(part("Neck2", "Neck1", (2.6, 2.6, 3.0), (0, 0, -1.6), pivot=(0, 0, 1.4), rot=(22, 0, 0),
                   skin=dict(belly=0.45), baby=0.9))
     P.append(part("Head", "Neck2", (3.0, 3.0, 3.0), (0, 0.1, -1.5), pivot=(0, -0.5, 1.2), rot=(-60, 0, 0),
                   ramp="mask", skin=dict(belly=0.2), baby=1.05))
-    # Hocico (máscara un poco más clara) y mandíbula aparte que abre en el Picazo.
-    P.append(part("Snout", "Head", (2.4, 1.8, 2.4), (0, 0.1, -1.5), pivot=(0, 0, 1.0), ramp="snout", baby=1.05))
-    P.append(part("Jaw", "Head", (2.3, 0.8, 3.6), (0, -1.2, -0.3), pivot=(0, 0.15, 1.7), ramp="mask", baby=1.05))
+    # Pico (Lucas 2026-12-03: "que sea un pico claro, puntiagudo"): cuatro bloques que se afinan y la punta
+    # curvada hacia abajo; la mandíbula de abajo, más corta y también en punta, abre en el Picazo.
+    P.append(part("Snout", "Head", (2.4, 1.6, 1.5), (0, 0.2, -1.5), pivot=(0, 0, 0.75), ramp="snout", baby=1.05))
+    P.append(part("Beak2", "Snout", (1.8, 1.25, 1.3), (0, -0.1, -0.75), pivot=(0, 0, 0.65), rot=(-6, 0, 0),
+                  ramp="snout", baby=1.05))
+    P.append(part("Beak3", "Beak2", (1.2, 0.95, 1.1), (0, -0.08, -0.65), pivot=(0, 0, 0.55), rot=(-10, 0, 0),
+                  ramp="mask", baby=1.05))
+    P.append(part("BeakTip", "Beak3", (0.6, 0.65, 0.9), (0, -0.05, -0.55), pivot=(0, 0.1, 0.45), rot=(-26, 0, 0),
+                  ramp="dark", pattern="solid", baby=1.05))
+    P.append(part("Jaw", "Head", (2.0, 0.7, 2.9), (0, -1.15, -0.3), pivot=(0, 0.15, 1.45), ramp="mask", baby=1.05))
+    P.append(part("JawTip", "Jaw", (1.1, 0.5, 1.3), (0, -0.05, -1.45), pivot=(0, 0, 0.65), rot=(-4, 0, 0),
+                  ramp="mask", baby=1.05))
     # Ojo amarillo chico (sólido, sin brillo) y párpado oscuro que la animación muestra al dormir.
     mirrored(part("Eye", "Head", (0.08, 0.4, 0.4), (1.51, 0.5, -0.8), ramp="eye", flat=True, baby=1.05), P)
     mirrored(part("Lid", "Head", (0.1, 0.12, 0.5), (1.52, 0.5, -0.8), ramp="dark", flat=True, baby=1.05), P)
@@ -921,7 +931,7 @@ def picon():
     P.append(part("CrestBot", "Crest2", (0.75, 1.6, 3.0), (0, -1.6, 1.6), pivot=(0, 0, -1.5), ramp="plate", baby=1.0))
     P.append(part("CrestEnd", "CrestTop", (0.75, 4.8, 1.0), (0, 0.8, 1.5), pivot=(0, 2.4, -0.5), ramp="plate", baby=1.0))
     # Traseras: muslo grande, caña y pie largo con tres dedos de garra oscura.
-    mirrored(part("LegBU", "Rear", (2.2, 4.4, 3.4), (2.05, -1.6, 0.4), pivot=(0, 1.3, 0), skin=dict(belly=0.15), baby=0.9), P)
+    mirrored(part("LegBU", "Rear", (2.2, 4.4, 3.4), (2.05, -1.6, 0.6), pivot=(0, 1.3, 0), skin=dict(belly=0.15), baby=0.9), P)
     mirrored(part("LegBL", "LegBU*", (1.7, 3.6, 1.9), (0, -2.2, 0.2), pivot=(0, 1.8, 0), ramp="leg", baby=0.9), P)
     mirrored(part("Foot", "LegBL*", (2.1, 1.1, 3.0), (0, -1.8, 0), pivot=(0, 0.55, 0.65), ramp="leg", baby=0.9), P)
     for j, x in enumerate((-0.65, 0, 0.65), 1):
@@ -931,7 +941,7 @@ def picon():
                       ramp="dark", pattern="solid", baby=0.9), P)
     # Delanteras cortas bajo el pecho (giradas para quedar verticales con el pecho inclinado): brazo, antebrazo
     # y mano oscura con garras.
-    mirrored(part("LegFU", "Chest", (1.7, 3.2, 2.0), (2.0, -1.5, -0.9), pivot=(0, 1.2, 0), rot=(16, 0, 0),
+    mirrored(part("LegFU", "Chest", (1.7, 3.2, 2.0), (2.0, -1.5, -1.1), pivot=(0, 1.2, 0), rot=(16, 0, 0),
                   skin=dict(belly=0.2), baby=0.9), P)
     mirrored(part("LegFL", "LegFU*", (1.4, 3.76, 1.6), (0, -1.6, 0), pivot=(0, 1.88, 0), ramp="leg", baby=0.9), P)
     mirrored(part("Paw", "LegFL*", (1.6, 0.8, 2.0), (0, -1.88, 0), pivot=(0, 0.4, 0.3), ramp="leg", baby=0.9), P)
@@ -939,7 +949,7 @@ def picon():
         mirrored(part(f"PawClaw{j}", "Paw*", (0.4, 0.4, 0.6), (x, -0.15, -1.15), pivot=(0, 0, 0.25), rot=(-15, 0, 0),
                       ramp="dark", pattern="solid", baby=0.9), P)
     # Cola larga de 5 tramos que se afinan; baja un poco y la punta vuelve a subir.
-    prev, plen = "Rear", 4.6
+    prev, plen = "Rear", 5.3
     sizes = ((3.8, 3.6, 2.8), (3.1, 2.9, 2.8), (2.5, 2.2, 2.7), (2.0, 1.6, 2.6), (1.6, 1.1, 2.6))
     for i, (w, h, ln) in enumerate(sizes, 1):
         P.append(part(f"Tail{i}", prev, (w, h, ln), (0, 0.4 if i == 1 else 0, plen / 2), pivot=(0, 0, -ln / 2),
@@ -949,9 +959,9 @@ def picon():
     # cadera), abiertas hacia afuera e inclinadas hacia atrás; cada una con un escalón en la punta. Lo primero
     # que crece: en la cría son chiquitas.
     plates = (
-        ("Chest", 0.75, 0.8, 2.45, 4.2, 2.8, "plate", 10),
-        ("Rear", 0.75, -1.2, 2.6, 3.6, 2.6, "plate", 10),
-        ("Rear", 1.65, 1.2, 2.5, 2.1, 1.9, "plate", 16),
+        ("Chest", 0.75, 0.9, 2.45, 4.2, 2.8, "plate", 10),
+        ("Rear", 0.75, -1.4, 2.6, 3.6, 2.6, "plate", 10),
+        ("Rear", 1.65, 1.4, 2.5, 2.1, 1.9, "plate", 16),
     )
     for i, (parent, x, z, top, h, ln, ramp, roll) in enumerate(plates, 1):
         mirrored(part(f"Plate{i}", parent, (0.55, h, ln), (x, top, z), pivot=(0, -h / 2 + 0.3, 0), rot=(24, 0, -roll),

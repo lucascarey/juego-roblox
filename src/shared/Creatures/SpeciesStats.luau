@@ -220,6 +220,7 @@ local SpeciesStats: { [string]: Stats } = {
 		frontAttack = "Picazo",
 		diet = "Omnivoro",
 		idleUpright = true,
+		lieTuck = true, -- echada con las delanteras recogidas bajo el pecho, como la Vigía (Lucas 2026-12-03)
 		swim = { style = "Cocodrilo", speed = 14, sprint = 26 },
 		-- Solitaria y tranquila, le gusta el agua; pelea si la atacan y, muerta de hambre sin carroña cerca,
 		-- puede atacar a una más chica (CreatureAI: "Solitario").

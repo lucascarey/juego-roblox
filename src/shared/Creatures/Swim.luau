@@ -40,7 +40,7 @@ end
 export type Profile = {
 	style: string, -- "Cocodrilo" o "Remo"
 	on: number, -- profundidad (studs) a la que empieza a nadar
-	off: number, -- y a la que vuelve a caminar (un poco menos: sin titilar en el límite)
+	off: number, -- y a la que vuelve a caminar (casi la misma: sin titilar en el límite)
 	float: number, -- centro del cuerpo respecto de la superficie (negativo = hundido)
 	bodyY: number, -- centro del cuerpo sobre el piso, parada
 	bodyH: number, -- alto del cuerpo
@@ -61,7 +61,8 @@ function Swim.profile(model: Model): Profile?
 	return {
 		style = sw.style,
 		on = on,
-		off = on - 0.2 * bodyY,
+		-- Sale a la misma profundidad a la que entra (Lucas 2026-12-03); apenas un margen para no titilar.
+		off = on - 0.03 * bodyY,
 		-- Picón: la espalda (las placas) afuera; las demás: medio cuerpo hundido.
 		float = if croc then -0.28 * bodyH else -0.05 * bodyH,
 		bodyY = bodyY,
