@@ -443,3 +443,7 @@ Errores que ya se resolvieron y no hay que reintroducir:
   grande la fase salta y la criatura tiembla; acumular la fase (`bobPh += dt * f`). (3) Nadando, la rigidez
   de correr de la cola no se suma a la del nado (la levantaba del agua). (4) Nadando sin pico (Vigía,
   Musgo), la cabeza vuelve a su inclinación de pie (`restHeadPitch`), si no miraba hacia abajo.
+- **Mano de brazo (Picón, 04/12)**: la mano (`Paw`) de las patas `armElbow` usa la lógica del pie aparte
+  (`leg.foot`): plana y rodando al caminar, colgando del antebrazo parada en dos patas. Con la mano fija al
+  antebrazo, los dedos largos se clavaban en el piso o apuntaban arriba al caminar. Cambiar piezas del
+  modelo cambia el atlas: hay que volver a subirlo (si no, las texturas se ven mezcladas).
