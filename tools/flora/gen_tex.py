@@ -1,7 +1,7 @@
 """Texturas pixeladas de flora (mismo lenguaje que las criaturas: 4 píxeles por stud, agrandadas 8x).
 
   python3 tools/flora/gen_tex.py
-Escribe assets/textures/flora/pino_atlas.png: atlas de 128x64 px (guardado a 1024x512).
+Escribe un atlas por árbol en assets/textures/flora/<arbol>_atlas.png: 128x64 px (guardado a 1024x512).
   Columnas 0-1 (64x64): 4 tonos de follaje en 2x2, cada uno de 32x32 px = 8x8 studs, tileable.
   Columnas 2-3: corteza clara (arriba) y oscura (abajo, base del tronco), 64x32 px cada una.
 """
@@ -42,6 +42,22 @@ def follaje(img, ox, oy, base, r):
                 img.putpixel((ox + (x + dx) % 32, oy + (y + dy) % 32), clamp(c))
 
 
+def corteza_lisa(img, ox, oy, base, r):
+    """Corteza lisa (drago): bandas horizontales suaves y anillos, sin placas."""
+    for y in range(32):
+        band = 6 * (1 if (y // 3) % 2 else -1)
+        for x in range(64):
+            img.putpixel((ox + x, oy + y), clamp([v + band + r.uniform(-7, 7) for v in base]))
+    for _ in range(4):
+        y = r.randrange(32)
+        for x in range(64):
+            if r.random() < 0.8:
+                img.putpixel((ox + x, oy + y), clamp([v * 0.72 for v in base]))
+    for _ in range(18):
+        x, y = r.randrange(64), r.randrange(32)
+        img.putpixel((ox + x, oy + y), clamp([v * 1.2 for v in base]))
+
+
 def corteza(img, ox, oy, base, crack, r):
     # placas verticales separadas por grietas (pino piñonero)
     for y in range(32):
@@ -64,16 +80,38 @@ def corteza(img, ox, oy, base, crack, r):
         col += w
 
 
-def main():
-    r = random.Random(5)
+def atlas(nombre, tonos, cortezas, seed):
+    """tonos: 4 verdes (medio, claro, oscuro, muy claro). cortezas: 2 funciones (arriba, abajo)."""
+    r = random.Random(seed)
     img = Image.new("RGB", (128, 64))
-    tonos = [(58, 104, 44), (74, 124, 52), (40, 80, 36), (92, 140, 60)]
     for i, t in enumerate(tonos):
         follaje(img, (i % 2) * 32, (i // 2) * 32, t, r)
-    corteza(img, 64, 0, (150, 84, 52), (62, 40, 30), r)
-    corteza(img, 64, 32, (88, 56, 40), (40, 28, 22), r)
+    for k, fn in enumerate(cortezas):
+        fn(img, 64, 32 * k, r)
     os.makedirs(OUT, exist_ok=True)
-    img.resize((128 * UPSCALE, 64 * UPSCALE), Image.NEAREST).save(os.path.join(OUT, "pino_atlas.png"))
+    img.resize((128 * UPSCALE, 64 * UPSCALE), Image.NEAREST).save(os.path.join(OUT, f"{nombre}_atlas.png"))
+
+
+def main():
+    atlas(
+        "pino",
+        [(58, 104, 44), (74, 124, 52), (40, 80, 36), (92, 140, 60)],
+        [
+            lambda img, x, y, r: corteza(img, x, y, (150, 84, 52), (62, 40, 30), r),
+            lambda img, x, y, r: corteza(img, x, y, (88, 56, 40), (40, 28, 22), r),
+        ],
+        5,
+    )
+    # drago: verde oliva oscuro y corteza lisa marrón
+    atlas(
+        "drago",
+        [(58, 96, 44), (74, 116, 52), (38, 68, 34), (92, 134, 62)],
+        [
+            lambda img, x, y, r: corteza_lisa(img, x, y, (150, 110, 78), r),
+            lambda img, x, y, r: corteza_lisa(img, x, y, (104, 76, 56), r),
+        ],
+        9,
+    )
     print("ok")
 
 
