@@ -31,7 +31,7 @@ r = random.Random(int(os.environ.get("FLORA_SEMILLA", "61")))
 F.reset()
 
 H = 46.0 * S
-CROWN_Z0 = 11.0 * S  # empieza la copa
+CROWN_Z0 = 14.0 * S  # empieza la copa
 CROWN_R = 7.5 * S
 
 bark = bmesh.new()
@@ -42,13 +42,13 @@ n = 12
 for i in range(n):
     z0 = H * 0.92 * i / n
     z1 = H * 0.92 * (i + 1) / n
-    w = (3.8 - 2.9 * (i / n) ** 1.1) * S
-    F.box(bark_base if i < 2 else bark, Vector((0, 0, (z0 + z1) / 2)), Vector((0, 0, 1)), z1 - z0 + 0.5, w, w, None, i * 0.25, r, atlas=CORTEZA_PX)
+    w = (4.6 - 3.6 * (i / n) ** 0.8) * S
+    F.box(bark_base if i < 3 else bark, Vector((0, 0, (z0 + z1) / 2)), Vector((0, 0, 1)), z1 - z0 + 0.5, w, w, None, i * 0.25, r, atlas=CORTEZA_PX)
 # base acampanada con contrafuertes
 for k in range(6):
     a = k / 6 * math.tau + 0.2
     d = Vector((math.cos(a), math.sin(a), 0))
-    F.box(bark_base, d * 2.4 * S + Vector((0, 0, 0.9 * S)), d + Vector((0, 0, 0.5)), 3.2 * S, 1.8 * S, 2.0 * S, None, 0, r, atlas=CORTEZA_PX)
+    F.box(bark_base, d * 3.0 * S + Vector((0, 0, 0.9 * S)), d + Vector((0, 0, 0.45)), 4.0 * S, 2.4 * S, 2.2 * S, None, 0, r, atlas=CORTEZA_PX)
 
 
 def crown_r(z):
@@ -115,7 +115,7 @@ for b in branch_tips:
         leafbox(p, Vector((math.cos(yaw), math.sin(yaw), 0)), size, size * r.uniform(0.8, 1.0), size * r.uniform(0.5, 0.75), tile)
     leafbox(b + Vector((0, 0, 0.2 * S)), Vector((b.x, b.y, 0)).normalized(), 8.0, 7.0, 4.0, FOLLAJE[2])
 # núcleo: cubos sueltos (no anillos) pegados al tronco para que la columna se lea llena de lejos
-for _ in range(150):
+for _ in range(60):
     z = r.uniform(CROWN_Z0 + 2 * S, H - 3 * S)
     rad = crown_r(z) * r.uniform(0.3, 0.62)
     a = r.uniform(0, math.tau)
