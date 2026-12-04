@@ -23,6 +23,7 @@ local TAU = 2 * math.pi
 local UP = Vector3.yAxis
 
 local rayParams = RaycastParams.new()
+rayParams.IgnoreWater = true -- el agua no es piso: las patas pisan el fondo
 rayParams.FilterType = Enum.RaycastFilterType.Exclude
 local animated: { Instance } = {} -- también las que no tienen el tag (pruebas)
 local function refreshFilter()
@@ -404,7 +405,8 @@ function CrabAnimator:_burrow(dt: number)
 end
 
 function CrabAnimator:update(dt: number)
-	dt = math.clamp(dt, 1 / 240, 1 / 20)
+	-- Hasta 0.2 s: lejos se anima cada varios cuadros con el tiempo acumulado (CreatureAnimation).
+	dt = math.clamp(dt, 1 / 240, 0.2)
 	self.t += dt
 	local t = self.t
 	local root = self.root
