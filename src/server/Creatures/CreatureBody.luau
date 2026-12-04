@@ -23,7 +23,11 @@ function CreatureBody.regrow(model: Model, age: number): boolean
 	end
 	local hum = model:FindFirstChildOfClass("Humanoid")
 	local size = model:GetAttribute("Size") :: number? or 1
-	local fresh = CreatureBuilder.build(def, CFrame.identity, { age = age, size = size })
+	local fresh = CreatureBuilder.build(
+		def,
+		CFrame.identity,
+		{ age = age, size = size, skin = model:GetAttribute("Skin") :: number? }
+	)
 	local froot = fresh.PrimaryPart :: BasePart
 	local frear = fresh:FindFirstChild("Rear") :: BasePart?
 	local fchest = fresh:FindFirstChild("Chest") :: BasePart?
