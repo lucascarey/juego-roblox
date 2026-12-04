@@ -793,7 +793,8 @@ function CreatureAnimator:_locomotion(dt: number)
 			hipA = lerp(hipA, if self.uprightSp then -0.95 + sway else 0.9, rk)
 			kneeA = lerp(kneeA, if self.uprightSp then 1.1 + sway else -1.6, rk)
 			if self.uprightSp then
-				armRoll = 0.22 * rk * (if leg.left then 1 else -1)
+				-- Codos bien abiertos y antebrazos que vuelven hacia adentro (dibujo de Lucas 2026-12-04, de frente).
+				armRoll = 0.45 * rk * (if leg.left then 1 else -1)
 			end
 		end
 		-- Coz (patada de caballo): las traseras se recogen y patean hacia atrás. Corriendo, las delanteras siguen
@@ -995,7 +996,7 @@ function CreatureAnimator:_locomotion(dt: number)
 		end
 		leg.upper.Transform = hipT
 		if leg.lower then
-			leg.lower.Transform = CFrame.Angles(kneeA, 0, -1.7 * armRoll)
+			leg.lower.Transform = CFrame.Angles(kneeA, 0, -2.1 * armRoll)
 			-- Metatarso paralelo al muslo (deshace el giro de la rodilla). En el vuelo el tobillo se cierra
 			-- (el talón sube y el pie se recoge) y los dedos cuelgan: así se ven las tres articulaciones.
 			local metaA = 0
