@@ -16,7 +16,7 @@ local RESPAWN = { 25, 50 } -- segundos hasta reponer una que murió
 local MIN_PLAYER_DIST = 70 -- no aparecen a la vista de un jugador cercano
 -- Zona: la celda del zoo (ZooBuilder: centro 0,0,80 de 480 x 400) sin el lago del medio (radio ~105 + playa).
 local CENTER = Vector3.new(0, 0, 80)
-local HALF = Vector3.new(225, 0, 185)
+local HALF = Vector3.new(225, 0, 185) -- un poco adentro de ZooBounds (paredes invisibles)
 local LAKE_CLEAR = 120
 
 local rng = Random.new()

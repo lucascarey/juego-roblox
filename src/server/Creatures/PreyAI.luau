@@ -11,6 +11,9 @@
 --   - Esquiva el agua: si el rumbo la mete en el lago, gira hacia un costado.
 
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local ZooBounds = require(ReplicatedStorage.Shared.World.ZooBounds)
 
 local PreyAI = {}
 
@@ -143,7 +146,8 @@ function PreyAI.fleeTarget(pos: Vector3, away: Vector3, dist: number, zig: numbe
 		local a = base + extra
 		local dir = Vector3.new(math.sin(a), 0, math.cos(a))
 		local p = pos + dir * dist
-		if not isWater(p) and not isWater(pos + dir * dist * 0.5) then
+		-- Ni al agua ni contra el borde del zoo (quedaría acorralada mirando la pared).
+		if ZooBounds.clamp(p, 8) == p and not isWater(p) and not isWater(pos + dir * dist * 0.5) then
 			return p
 		end
 		best = p

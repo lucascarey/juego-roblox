@@ -43,6 +43,7 @@ local Swim = require(ReplicatedStorage.Shared.Creatures.Swim)
 local CreatureBody = require(script.Parent.CreatureBody)
 local CreatureCombat = require(script.Parent.CreatureCombat)
 local PreyAI = require(script.Parent.PreyAI)
+local ZooBounds = require(ReplicatedStorage.Shared.World.ZooBounds)
 local Ragdoll = require(script.Parent.Ragdoll)
 
 local THINK_COMBAT = 0.12 -- segundos entre decisiones peleando o cazando
@@ -1660,7 +1661,9 @@ local function move(b: Brain, dt: number): CFrame?
 		local k = walk / b.stats.walk
 		want = (if b.speed > walk * 1.2 then sw.sprint else sw.speed) * k * math.min(1, want / math.max(0.1, b.speed))
 	end
-	b.cur += math.clamp(want - b.cur, -8 * dt, 5 * dt)
+	-- Las presas arrancan de golpe al asustarse (antes tardaban ~1 s en tomar velocidad).
+	local accel = if b.style == PreyAI.STYLE then 14 else 5
+	b.cur += math.clamp(want - b.cur, -8 * dt, accel * dt)
 	if b.cur < 0.05 and want == 0 then
 		b.cur = 0
 	end
@@ -1678,6 +1681,13 @@ local function move(b: Brain, dt: number): CFrame?
 		if push.Magnitude > 0.001 then
 			cf += push
 			moved = true
+		end
+	end
+	-- Nadie sale del zoo (Lucas 2026-12-04): se frena contra el borde.
+	if moved then
+		local inside = ZooBounds.clamp(cf.Position, 3)
+		if inside ~= cf.Position then
+			cf = CFrame.new(inside) * cf.Rotation
 		end
 	end
 	-- Suelo: solo se vuelve a medir si se movió (quieta, el suelo no cambia).
