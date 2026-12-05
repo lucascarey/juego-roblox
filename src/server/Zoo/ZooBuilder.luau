@@ -10,6 +10,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local CreatureBuilder = require(ReplicatedStorage.Shared.Creatures.CreatureBuilder)
 local Species = require(ReplicatedStorage.Shared.Creatures.Species)
 local SpeciesStats = require(ReplicatedStorage.Shared.Creatures.SpeciesStats)
+local Biomas = require(ReplicatedStorage.Shared.World.Biomas)
+local FloraBuilder = require(script.Parent.FloraBuilder)
+local ZooBounds = require(ReplicatedStorage.Shared.World.ZooBounds)
 
 local ZooBuilder = {}
 
@@ -22,7 +25,9 @@ local VOXEL = 4
 -- playa y cada vez más hondo hacia el medio. Picón vive en la orilla sur del lago.
 local PEN_SIZE = V(240, 0, 200) -- cada zona
 local CELL_CENTER = V(0, 0, 80)
-local CELL_SIZE = V(2 * PEN_SIZE.X, 0, 2 * PEN_SIZE.Z)
+-- Lucas 2026-12-05: zoo más grande, con zonas naturales (bosques, claros, plantas, llanuras) en un anillo
+-- salvaje alrededor de las casas. La celda entera la da ZooBounds; las casas siguen en el medio.
+local CELL_SIZE = ZooBounds.HALF * 2
 type Pen = {
 	species: string,
 	egg: string,
@@ -121,6 +126,11 @@ local function height(x: number, z: number): number
 		local inZ = math.clamp(math.min(lz - 8, 52 - lz) / 4, 0, 1)
 		h += 2.5 * inX * inZ
 	end
+	-- Anillo salvaje: lomas más grandes y suaves.
+	local w = Biomas.salvaje(x, z)
+	if w > 0 then
+		h += w * (5 + 7 * math.noise(cx / 140, cz / 140, 40.2) + 2.5 * math.noise(cx / 45, cz / 45, 41.7))
+	end
 	-- Sin pozos bajo el nivel del borde salvo el agua.
 	h = math.max(0, h) * fade
 	-- Lago: las lomas bajan a 0 en la playa y desde la orilla el fondo baja de a poco hasta el centro.
@@ -138,7 +148,7 @@ local function terrain()
 	local hx, hz = CELL_SIZE.X / 2, CELL_SIZE.Z / 2
 	local minC = V(CELL_CENTER.X - hx, -FLOOR_DEPTH, CELL_CENTER.Z - hz)
 	local nx, nz = CELL_SIZE.X / VOXEL, CELL_SIZE.Z / VOXEL
-	local ny = (FLOOR_DEPTH + 20) / VOXEL
+	local ny = (FLOOR_DEPTH + 32) / VOXEL
 	local mats, occ, liquid = {}, {}, {}
 	for ix = 1, nx do
 		mats[ix], occ[ix], liquid[ix] = {}, {}, {}
@@ -150,10 +160,12 @@ local function terrain()
 			local z = minC.Z + (iz - 0.5) * VOXEL
 			local h = height(x, z)
 			local inLake = math.sqrt((x - CELL_CENTER.X) ^ 2 + (z - CELL_CENTER.Z) ^ 2) < LAKE_R + 4
+			-- piso de hojas en el bosque, pasto en el resto
+			local surface = if Biomas.en(x, z) == "Bosque" then Enum.Material.LeafyGrass else Enum.Material.Grass
 			for iy = 1, ny do
 				local bottom = minC.Y + (iy - 1) * VOXEL
 				local o = math.clamp((h - bottom) / VOXEL, 0, 1)
-				mats[ix][iy][iz] = if o > 0 then Enum.Material.Grass else Enum.Material.Air
+				mats[ix][iy][iz] = if o > 0 then surface else Enum.Material.Air
 				occ[ix][iy][iz] = o
 				-- El agua llena hasta LAKE_LEVEL lo que el pasto deja libre en el lago.
 				liquid[ix][iy][iz] = if inLake and h < LAKE_LEVEL
@@ -184,8 +196,15 @@ end
 -- baja más que y = 0). Se arma en rectángulos: grilla con los bordes de la losa y de los corrales, sin las
 -- celdas de adentro de un corral, juntando las celdas seguidas de cada columna.
 local function baseplate(parent: Instance)
-	local cx, cz, half = CELL_CENTER.X, CELL_CENTER.Z, 512
-	local xs, zs = { cx - half, cx + half }, { cz - half, cz + half }
+	local cx, cz = CELL_CENTER.X, CELL_CENTER.Z
+	local half = math.max(CELL_SIZE.X, CELL_SIZE.Z) / 2 + 100
+	local xs, zs =
+		{ cx - half, cx + half, cx - CELL_SIZE.X / 2, cx + CELL_SIZE.X / 2 }, {
+			cz - half,
+			cz + half,
+			cz - CELL_SIZE.Z / 2,
+			cz + CELL_SIZE.Z / 2,
+		}
 	for _, pen in PENS do
 		if pen.lake then
 			continue
@@ -198,6 +217,10 @@ local function baseplate(parent: Instance)
 	table.sort(xs)
 	table.sort(zs)
 	local function inPen(x: number, z: number): boolean
+		-- toda la celda es terreno (casas y anillo salvaje)
+		if math.abs(x - cx) < CELL_SIZE.X / 2 and math.abs(z - cz) < CELL_SIZE.Z / 2 then
+			return true
+		end
 		for _, pen in PENS do
 			if
 				not pen.lake
@@ -468,6 +491,21 @@ function ZooBuilder.build()
 	if spawn then
 		spawn.CFrame = CFrame.new(spawnPos())
 	end
+
+	-- Flora (Lucas 2026-12-05): sin tapar las casas de cada especie, su excavación ni el lago.
+	local evitar: { FloraBuilder.Evitar } = {
+		{ centro = CELL_CENTER, radio = LAKE_R + 18 },
+		{ centro = spawnPos(), radio = 40 },
+	}
+	for _, pen in PENS do
+		if pen.lake then
+			table.insert(evitar, { centro = pen.center, radio = 40 })
+		else
+			table.insert(evitar, { centro = pen.center + V(0, 0, -20), radio = 60 })
+			table.insert(evitar, { centro = pen.center + DIG, radio = 10 })
+		end
+	end
+	FloraBuilder.build(evitar)
 end
 
 return ZooBuilder
