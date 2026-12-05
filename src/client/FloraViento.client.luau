@@ -53,47 +53,76 @@ local function rebuildList()
 	end
 end
 
+local watchers: { [Model]: RBXScriptConnection } = {}
+
+local function addBone(model: Model, d: Instance, isPlant: boolean)
+	if not d:IsA("Bone") then
+		return
+	end
+	local bone = d :: Bone
+	local leaf = string.sub(bone.Name, 1, 5) == "Hojas"
+	local stem = isPlant and string.sub(bone.Name, 1, 5) == "Tallo"
+	if not (leaf or stem) then
+		return
+	end
+	local it = items[model]
+	if it then
+		for _, s in it.swayers do
+			if s.bone == bone then
+				return
+			end
+		end
+	else
+		it = { model = model, pos = model:GetPivot().Position, swayers = {} }
+		items[model] = it
+		rebuildList()
+	end
+	local wp = bone.WorldPosition
+	local parent = bone.Parent
+	local parentCf = if parent and parent:IsA("Bone")
+		then parent.WorldCFrame
+		elseif parent and parent:IsA("BasePart") then parent.CFrame
+		else CFrame.identity
+	table.insert(it.swayers, {
+		bone = bone,
+		rest = (parentCf * bone.CFrame).Rotation,
+		-- la fase depende de la posición: la onda de viento recorre el bosque
+		phase = wp.X * 0.05 + wp.Z * 0.04 + math.random() * 0.6,
+		amp = if stem then STEM_SWAY else LEAF_SWAY,
+		stem = stem,
+		bend = Vector3.zero,
+		vel = Vector3.zero,
+	})
+end
+
 local function track(inst: Instance, isPlant: boolean)
-	if not inst:IsA("Model") or items[inst] then
+	if not inst:IsA("Model") or watchers[inst :: Model] then
 		return
 	end
 	local model = inst :: Model
-	local swayers: { Swayer } = {}
-	local pos = model:GetPivot().Position
 	for _, d in model:GetDescendants() do
+		addBone(model, d, isPlant)
+	end
+	-- con StreamingEnabled los huesos pueden llegar después que el modelo: se suman al llegar
+	watchers[model] = model.DescendantAdded:Connect(function(d)
 		if d:IsA("Bone") then
-			local leaf = string.sub(d.Name, 1, 5) == "Hojas"
-			local stem = isPlant and string.sub(d.Name, 1, 5) == "Tallo"
-			if leaf or stem then
-				local wp = d.WorldPosition
-				local parent = d.Parent
-				local parentCf = if parent and parent:IsA("Bone")
-					then parent.WorldCFrame
-					elseif parent and parent:IsA("BasePart") then parent.CFrame
-					else CFrame.identity
-				table.insert(swayers, {
-					bone = d,
-					rest = (parentCf * d.CFrame).Rotation,
-					-- la fase depende de la posición: la onda de viento recorre el bosque
-					phase = wp.X * 0.05 + wp.Z * 0.04 + math.random() * 0.6,
-					amp = if stem then STEM_SWAY else LEAF_SWAY,
-					stem = stem,
-					bend = Vector3.zero,
-					vel = Vector3.zero,
-				})
-			end
+			task.defer(addBone, model, d, isPlant)
 		end
-	end
-	if #swayers == 0 then
-		return
-	end
-	items[model] = { model = model, pos = pos, swayers = swayers }
-	rebuildList()
+	end)
 end
 
 local function untrack(inst: Instance)
-	if inst:IsA("Model") and items[inst :: Model] then
-		items[inst :: Model] = nil
+	if not inst:IsA("Model") then
+		return
+	end
+	local model = inst :: Model
+	local c = watchers[model]
+	if c then
+		c:Disconnect()
+		watchers[model] = nil
+	end
+	if items[model] then
+		items[model] = nil
 		rebuildList()
 	end
 end
@@ -101,7 +130,6 @@ end
 for _, tag in { "Flora", "Planta" } do
 	local isPlant = tag == "Planta"
 	CollectionService:GetInstanceAddedSignal(tag):Connect(function(i)
-		-- con StreamingEnabled los huesos pueden llegar un poco después que el modelo
 		task.defer(track, i, isPlant)
 	end)
 	CollectionService:GetInstanceRemovedSignal(tag):Connect(untrack)
