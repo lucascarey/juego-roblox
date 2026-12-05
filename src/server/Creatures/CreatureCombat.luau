@@ -132,7 +132,7 @@ function CreatureCombat.resolve(
 	kind: string,
 	attackerName: string,
 	runK: number?,
-	early: { [Model]: boolean }?
+	early: { [Model]: Vector3 }?
 ): { Model }
 	local root = attacker.PrimaryPart
 	if not root or not attacker.Parent then
@@ -158,9 +158,13 @@ function CreatureCombat.resolve(
 			continue -- cadáveres: se comen, no se pelean
 		end
 		local hit = CreatureCombat.reaches(cf, bodyLen, tailLen, kind, t)
-		if not hit and early and early[t] and t.PrimaryPart then
+		local seen = early and early[t]
+		if not hit and seen and t.PrimaryPart then
 			local gap = ((CreatureCombat.closestPoint(t, cf.Position) - cf.Position) * Vector3.new(1, 0, 1)).Magnitude
-			hit = gap < bodyLen * 2 + tailLen * (if kind == "Coletazo" then 1 else 0) + 5
+			-- Lo que corrió la presa durante la carga del golpe también cuenta (huye a ~20 studs/s: en 0.45 s
+			-- se alejaba 9 studs y el golpe nunca llegaba, Lucas 2026-12-05).
+			local fled = math.min(((t.PrimaryPart.Position - seen) * Vector3.new(1, 0, 1)).Magnitude, 14)
+			hit = gap < bodyLen * 2 + tailLen * (if kind == "Coletazo" then 1 else 0) + 5 + fled
 		end
 		-- Enterrado (Hermitaño): intocable.
 		if hit and t:GetAttribute("Postura") == "Enterrado" then
@@ -260,7 +264,7 @@ function CreatureCombat.attack(attacker: Model, kind: string, attackerName: stri
 	local root = attacker.PrimaryPart
 	local p0 = root and root.Position
 	-- Presas a tiro ahora (ver resolve).
-	local early: { [Model]: boolean } = {}
+	local early: { [Model]: Vector3 } = {}
 	if root then
 		local bodyLen, tailLen = sizeOf(attacker)
 		local cf0 = root.CFrame
@@ -276,7 +280,7 @@ function CreatureCombat.attack(attacker: Model, kind: string, attackerName: stri
 		for _, m in CollectionService:GetTagged("Creature") do
 			if m:GetAttribute("Presa") and m.PrimaryPart and not m:GetAttribute("Muerta") then
 				if CreatureCombat.reaches(cf0, bodyLen * 1.3, tailLen, kind, m) then
-					early[m] = true
+					early[m] = m.PrimaryPart.Position
 				end
 				local rel = cf0:PointToObjectSpace(CreatureCombat.closestPoint(m, cf0.Position))
 				local fwd = if back then rel.Z else -rel.Z -- +Z es atrás
@@ -288,7 +292,7 @@ function CreatureCombat.attack(attacker: Model, kind: string, attackerName: stri
 			end
 		end
 		if lock then
-			early[lock] = true
+			early[lock] = (lock.PrimaryPart :: BasePart).Position
 		end
 	end
 	task.delay(hitAt, function()
