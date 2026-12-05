@@ -264,6 +264,7 @@ def export_fbx(out):
         axis_forward="-Z",
         axis_up="Y",
         apply_unit_scale=True,
+        global_scale=0.01,  # Roblox lee las unidades del FBX como studs (ignora cm): 0.01 -> 1 unidad Blender = 1 stud
         path_mode="COPY",
-        embed_textures=False,
+        embed_textures=True,  # la subida por Open Cloud solo trae texturas embebidas
     )
