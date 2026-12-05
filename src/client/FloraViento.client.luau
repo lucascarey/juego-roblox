@@ -26,6 +26,9 @@ local PUSH_BEND = math.rad(38) -- cuánto se dobla una planta al pisarla
 
 type Swayer = {
 	bone: Bone,
+	-- orientación del hueso en reposo (mundo): el viento y el empuje se calculan en el mundo y se
+	-- pasan al espacio del hueso, porque cada hoja apunta para otro lado
+	rest: CFrame,
 	phase: number,
 	amp: number,
 	stem: boolean,
@@ -63,8 +66,14 @@ local function track(inst: Instance, isPlant: boolean)
 			local stem = isPlant and string.sub(d.Name, 1, 5) == "Tallo"
 			if leaf or stem then
 				local wp = d.WorldPosition
+				local parent = d.Parent
+				local parentCf = if parent and parent:IsA("Bone")
+					then parent.WorldCFrame
+					elseif parent and parent:IsA("BasePart") then parent.CFrame
+					else CFrame.identity
 				table.insert(swayers, {
 					bone = d,
+					rest = (parentCf * d.CFrame).Rotation,
 					-- la fase depende de la posición: la onda de viento recorre el bosque
 					phase = wp.X * 0.05 + wp.Z * 0.04 + math.random() * 0.6,
 					amp = if stem then STEM_SWAY else LEAF_SWAY,
@@ -145,8 +154,9 @@ RunService.RenderStepped:Connect(function(dt: number)
 		for _, s in it.swayers do
 			local w = math.sin(t * 1.3 + s.phase) * 0.7 + math.sin(t * 2.9 + s.phase * 1.7) * 0.3
 			local lean = s.amp * (w + gust * 0.8) + (if s.stem then 0 else LEAF_GUST * gust * 0.5)
-			local rot = CFrame.fromAxisAngle(windAxis, lean)
-				* CFrame.Angles(0, math.sin(t * 0.9 + s.phase) * s.amp * 0.4, 0)
+			-- giro en el mundo: inclinación a favor del viento + un poco de torsión vertical
+			local world = CFrame.fromAxisAngle(windAxis, lean)
+				* CFrame.fromAxisAngle(Vector3.yAxis, math.sin(t * 0.9 + s.phase) * s.amp * 0.4)
 
 			if s.stem and dist <= NEAR then
 				if not havePushers then
@@ -172,10 +182,11 @@ RunService.RenderStepped:Connect(function(dt: number)
 				s.vel += accel * step
 				s.bend += s.vel * step
 				if s.bend.Magnitude > 1e-4 then
-					rot = CFrame.fromAxisAngle(s.bend.Unit, s.bend.Magnitude) * rot
+					world = CFrame.fromAxisAngle(s.bend.Unit, s.bend.Magnitude) * world
 				end
 			end
-			s.bone.Transform = rot
+			-- Transform se aplica en el espacio del hueso: rest⁻¹ · giro_mundo · rest
+			s.bone.Transform = s.rest:Inverse() * world * s.rest
 		end
 	end
 end)
