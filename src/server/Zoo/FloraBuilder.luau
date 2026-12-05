@@ -190,6 +190,13 @@ function FloraBuilder.build(evitar: { Evitar }): (number, number)
 		local yaw = CFrame.Angles(0, rng:NextNumber(0, 2 * math.pi), 0)
 		c:PivotTo(CFrame.new(x, hit.Position.Y + t.abajo * escala - hundir, z) * yaw * t.modelo:GetPivot().Rotation)
 		c.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
+		-- Rendimiento: el importador de FBX deja una carpeta InitialPoses (3 CFrameValue por hueso) y un
+		-- AnimationController que no usamos; con miles de plantas eran ~140.000 instancias de más.
+		for _, d in c:GetChildren() do
+			if d.Name == "InitialPoses" or d:IsA("AnimationController") then
+				d:Destroy()
+			end
+		end
 		for _, d in c:GetDescendants() do
 			-- hojas y plantas: no son piso para las patas ni para la IA
 			if d:IsA("BasePart") and (not d.CanCollide or string.find(d.Name, "Hojas")) then
