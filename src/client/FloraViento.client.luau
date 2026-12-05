@@ -28,12 +28,13 @@ local HIDE_MARGIN = 12
 local PUSH_RADIUS = 6 -- studs alrededor de la planta en los que una criatura la empuja
 
 -- viento global (dirección en XZ) y fuerza
+local UP = Vector3.new(0, 1, 0)
 local WIND_DIR = Vector3.new(1, 0, 0.35).Unit
 local LEAF_SWAY = math.rad(2.2) -- balanceo de la copa
 local LEAF_GUST = math.rad(2.5) -- extra en ráfagas
 local STEM_SWAY = math.rad(5) -- las plantas chicas se mueven más
 local PUSH_BEND = math.rad(38) -- cuánto se dobla una planta al pisarla
-local WIND_AXIS = Vector3.yAxis:Cross(WIND_DIR) -- girar alrededor de este eje inclina a favor del viento
+local WIND_AXIS = UP:Cross(WIND_DIR) -- girar alrededor de este eje inclina a favor del viento
 
 type Swayer = {
 	bone: Bone,
@@ -289,7 +290,7 @@ local function animate(it: Item, t: number, step: number, gust: number, pushOn: 
 						local d = off.Magnitude
 						if d < PUSH_RADIUS and d > 1e-3 and math.abs(bp.Y - p.Y) < 8 then
 							local k = 1 - d / PUSH_RADIUS
-							target += Vector3.yAxis:Cross(off.Unit) * (PUSH_BEND * k)
+							target += UP:Cross(off.Unit) * (PUSH_BEND * k)
 						end
 					end
 					if target.Magnitude > PUSH_BEND then
