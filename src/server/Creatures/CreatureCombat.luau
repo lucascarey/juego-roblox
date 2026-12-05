@@ -124,7 +124,16 @@ local function targets(attacker: Model): { Model }
 end
 
 -- Aplica el golpe al instante (llamar en el momento del impacto). Devuelve los modelos alcanzados.
-function CreatureCombat.resolve(attacker: Model, kind: string, attackerName: string, runK: number?): { Model }
+-- early: presas (atributo Presa) que estaban a tiro al empezar el golpe. Son chicas y arrancan a escapar en
+-- cuanto ven venir el golpe: sin esto, en la carga del golpe (~0.45 s) ya se habían ido y nunca se les pegaba
+-- (Lucas 2026-12-04). Les pega si siguen cerca (un cuerpo más de margen).
+function CreatureCombat.resolve(
+	attacker: Model,
+	kind: string,
+	attackerName: string,
+	runK: number?,
+	early: { [Model]: Vector3 }?
+): { Model }
 	local root = attacker.PrimaryPart
 	if not root or not attacker.Parent then
 		return {}
@@ -149,6 +158,14 @@ function CreatureCombat.resolve(attacker: Model, kind: string, attackerName: str
 			continue -- cadáveres: se comen, no se pelean
 		end
 		local hit = CreatureCombat.reaches(cf, bodyLen, tailLen, kind, t)
+		local seen = early and early[t]
+		if not hit and seen and t.PrimaryPart then
+			local gap = ((CreatureCombat.closestPoint(t, cf.Position) - cf.Position) * Vector3.new(1, 0, 1)).Magnitude
+			-- Lo que corrió la presa durante la carga del golpe también cuenta (huye a ~20 studs/s: en 0.45 s
+			-- se alejaba 9 studs y el golpe nunca llegaba, Lucas 2026-12-05).
+			local fled = math.min(((t.PrimaryPart.Position - seen) * Vector3.new(1, 0, 1)).Magnitude, 14)
+			hit = gap < bodyLen * 2 + tailLen * (if kind == "Coletazo" then 1 else 0) + 5 + fled
+		end
 		-- Enterrado (Hermitaño): intocable.
 		if hit and t:GetAttribute("Postura") == "Enterrado" then
 			hit = false
@@ -246,6 +263,38 @@ function CreatureCombat.attack(attacker: Model, kind: string, attackerName: stri
 	-- Velocidad durante la carga del golpe (sirve para jugadores con física y para la IA anclada).
 	local root = attacker.PrimaryPart
 	local p0 = root and root.Position
+	-- Presas a tiro ahora (ver resolve).
+	local early: { [Model]: Vector3 } = {}
+	if root then
+		local bodyLen, tailLen = sizeOf(attacker)
+		local cf0 = root.CFrame
+		local look = attacker:GetAttribute("Mirar")
+		if AIMED[kind] and typeof(look) == "Vector2" then
+			cf0 *= CFrame.Angles(0, look.X, 0)
+		end
+		local back = kind == "Coletazo" or kind == "Coz"
+		-- Auto-apuntado (Lucas 2026-12-04: "no les puedo pegar a las ratitas"): la presa más cercana dentro de
+		-- un cono ancho adelante (o atrás en coletazo/coz) queda fijada aunque el golpe no la toque de lleno.
+		local lock: Model? = nil
+		local lockD = bodyLen * 2 + 4 + (if back then tailLen else 0)
+		for _, m in CollectionService:GetTagged("Creature") do
+			if m:GetAttribute("Presa") and m.PrimaryPart and not m:GetAttribute("Muerta") then
+				if CreatureCombat.reaches(cf0, bodyLen * 1.3, tailLen, kind, m) then
+					early[m] = m.PrimaryPart.Position
+				end
+				local rel = cf0:PointToObjectSpace(CreatureCombat.closestPoint(m, cf0.Position))
+				local fwd = if back then rel.Z else -rel.Z -- +Z es atrás
+				local d = Vector3.new(rel.X, 0, rel.Z).Magnitude
+				-- Cono de ~60° a cada lado, medido desde un poco detrás del hocico.
+				if fwd > -bodyLen * 0.3 and math.abs(rel.X) < (fwd + bodyLen * 0.5) * 1.75 and d < lockD then
+					lock, lockD = m, d
+				end
+			end
+		end
+		if lock then
+			early[lock] = (lock.PrimaryPart :: BasePart).Position
+		end
+	end
 	task.delay(hitAt, function()
 		if attacker:GetAttribute("AccionId") == id then
 			local runK = 0
@@ -261,7 +310,7 @@ function CreatureCombat.attack(attacker: Model, kind: string, attackerName: stri
 				local walk, sprint = stats.walk * k, stats.sprint * k
 				runK = math.clamp((v - walk) / math.max(sprint - walk, 0.1), 0, 1)
 			end
-			CreatureCombat.resolve(attacker, kind, attackerName, runK)
+			CreatureCombat.resolve(attacker, kind, attackerName, runK, early)
 		end
 	end)
 	task.delay(total, function()

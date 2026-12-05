@@ -25,11 +25,13 @@ export type SpeciesDef = {
 	atlas: string?,
 	atlasStuds: Vector2?,
 	babySize: number?, -- tamaño general de la cría respecto del adulto; default 0.4
+	skins: { string }?, -- atlas alternativos (colores) de la especie; el 1 es el mismo que atlas (presas)
 }
 
 export type BuildOptions = {
 	age: number?, -- 0 = cría, 1 = adulto (default)
 	size: number?, -- tamaño individual, ej. 0.9 a 1.12 (default 1)
+	skin: number?, -- índice en def.skins (default: al azar si la especie tiene skins)
 }
 
 local CollectionService = game:GetService("CollectionService")
@@ -99,6 +101,13 @@ end
 function CreatureBuilder.build(def: SpeciesDef, at: CFrame, opts: BuildOptions?): Model
 	local age = math.clamp(if opts and opts.age then opts.age else 1, 0, 1)
 	local size = if opts and opts.size then opts.size else 1
+	-- Skin (presas, Lucas 2026-12-04): cada individuo con uno de los colores de la especie.
+	local atlas = def.atlas
+	local skin: number? = nil
+	if def.skins and #def.skins > 0 then
+		skin = math.clamp(if opts and opts.skin then opts.skin else math.random(1, #def.skins), 1, #def.skins)
+		atlas = def.skins[skin :: number]
+	end
 
 	local model = Instance.new("Model")
 	model.Name = def.name
@@ -106,6 +115,7 @@ function CreatureBuilder.build(def: SpeciesDef, at: CFrame, opts: BuildOptions?)
 	model:SetAttribute("Age", age)
 	model:SetAttribute("Size", size)
 	model:SetAttribute("Species", def.name)
+	model:SetAttribute("Skin", skin)
 	CollectionService:AddTag(model, "Creature") -- el animador del cliente anima todo lo que tenga este tag
 
 	local root = Instance.new("Part")
@@ -143,8 +153,8 @@ function CreatureBuilder.build(def: SpeciesDef, at: CFrame, opts: BuildOptions?)
 		part.CastShadow = not p.neon and math.max(part.Size.X, part.Size.Y, part.Size.Z) > 0.9
 		part.CanTouch = false
 		part.CanQuery = false
-		if p.faces and def.atlas and def.atlasStuds then
-			applyAtlas(part, p.faces, def.atlas, def.atlasStuds, s)
+		if p.faces and atlas and def.atlasStuds then
+			applyAtlas(part, p.faces, atlas, def.atlasStuds, s)
 		elseif not p.neon and not p.flat then
 			-- shortcut: la textura teñida asume escala uniforme; las especies con babyScale x,y,z usan atlas
 			applySkin(part, color, i, s.X)

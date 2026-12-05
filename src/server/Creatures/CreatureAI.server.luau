@@ -42,6 +42,8 @@ local SpeciesStats = require(ReplicatedStorage.Shared.Creatures.SpeciesStats)
 local Swim = require(ReplicatedStorage.Shared.Creatures.Swim)
 local CreatureBody = require(script.Parent.CreatureBody)
 local CreatureCombat = require(script.Parent.CreatureCombat)
+local PreyAI = require(script.Parent.PreyAI)
+local ZooBounds = require(ReplicatedStorage.Shared.World.ZooBounds)
 local Ragdoll = require(script.Parent.Ragdoll)
 
 local THINK_COMBAT = 0.12 -- segundos entre decisiones peleando o cazando
@@ -873,6 +875,24 @@ local function think(b: Brain)
 		b.model:SetAttribute("IA_Edad", math.floor(b.age * 100) / 100)
 	end
 
+	-- Presas cobardes (Saltón, Hociquín; PreyAI): huyen de todo lo más grande que ellas y nunca pelean.
+	if b.style == PreyAI.STYLE then
+		local dg = PreyAI.danger(b.model, perception * 1.3, allCreatures, if attacked then threat else nil)
+		if dg and (dg.urgent or (b.behavior == "Huir" and dg.dist < perception)) then
+			startBehavior(b, "Huir")
+			local dest = PreyAI.fleeTarget(pos, dg.away, 18, PreyAI.zig(now, b.spawnHome.X))
+			b.target = clampHome(b, dest)
+			b.speed = sprint
+			return
+		elseif dg then
+			-- A media distancia y sin acercarse: quieta, alerta, mirándolo (lista para salir corriendo).
+			startBehavior(b, "Alerta")
+			b.target, b.speed = nil, 0
+			b.face = flat((posOf(dg.nearest) :: Vector3) - pos)
+			return
+		end
+	end
+
 	-- La que vigila (o una adulta que vio a una cazadora) avisa al grupo.
 	if g and threat and threatNear and adult and (b.behavior == "Vigilar" or brains[threat] ~= nil or attacked) then
 		g.alarm, g.alarmUntil = threat, now + 8
@@ -1394,7 +1414,8 @@ local function die(b: Brain)
 	m:SetAttribute("IA_Estado", "Muerta")
 	m:SetAttribute("Agazapado", nil)
 	m:SetAttribute("Grupo", nil)
-	m:SetAttribute("Carne", b.stats.maxHealth * b.scale / 100)
+	-- Carne: proporcional al tamaño; las presas traen una porción fija (meat: 25% de la barra de comida).
+	m:SetAttribute("Carne", b.stats.meat or b.stats.maxHealth * b.scale / 100)
 	CollectionService:AddTag(m, "Cadaver")
 	Ragdoll.apply(m, push)
 	task.delay(CORPSE_SECONDS, function()
@@ -1640,7 +1661,9 @@ local function move(b: Brain, dt: number): CFrame?
 		local k = walk / b.stats.walk
 		want = (if b.speed > walk * 1.2 then sw.sprint else sw.speed) * k * math.min(1, want / math.max(0.1, b.speed))
 	end
-	b.cur += math.clamp(want - b.cur, -8 * dt, 5 * dt)
+	-- Las presas arrancan de golpe al asustarse (antes tardaban ~1 s en tomar velocidad).
+	local accel = if b.style == PreyAI.STYLE then 14 else 5
+	b.cur += math.clamp(want - b.cur, -8 * dt, accel * dt)
 	if b.cur < 0.05 and want == 0 then
 		b.cur = 0
 	end
@@ -1658,6 +1681,13 @@ local function move(b: Brain, dt: number): CFrame?
 		if push.Magnitude > 0.001 then
 			cf += push
 			moved = true
+		end
+	end
+	-- Nadie sale del zoo (Lucas 2026-12-04): se frena contra el borde.
+	if moved then
+		local inside = ZooBounds.clamp(cf.Position, 3)
+		if inside ~= cf.Position then
+			cf = CFrame.new(inside) * cf.Rotation
 		end
 	end
 	-- Suelo: solo se vuelve a medir si se movió (quieta, el suelo no cambia).
