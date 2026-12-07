@@ -270,8 +270,9 @@ local function prey(walk: number, sprint: number, hp: number, extra: { [string]:
 	end
 	return st
 end
-SpeciesStats.Salton = prey(4, 20, 24, { hop = true })
-SpeciesStats.Hociquin = prey(4.5, 18, 30, { armor = 0.85 })
+-- Más lentas que una cazadora corriendo (Lucas 2026-12-06: "todavía es muy difícil darles mordiscos").
+SpeciesStats.Salton = prey(4, 17, 24, { hop = true })
+SpeciesStats.Hociquin = prey(4.5, 15, 30, { armor = 0.85 })
 
 -- Las crías son más lentas y más débiles.
 local function ageScale(age: number): number

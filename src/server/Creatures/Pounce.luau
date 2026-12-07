@@ -83,7 +83,9 @@ local function findTarget(attacker: Model): Model?
 		for _, p in probes do
 			d = math.min(d, distToBox(m, p))
 		end
-		if d < reach and d < bestD then
+		-- Presas chicas: más margen (son diminutas y escapan mientras la Grieta está en el aire).
+		local r = if m:GetAttribute("Presa") then reach + 2 + len * 0.5 else reach
+		if d < r and d < bestD then
 			best, bestD = m, d
 		end
 	end
