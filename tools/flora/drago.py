@@ -57,11 +57,11 @@ for i in range(len(layers) - 1):
     a = Vector((0, 0, z0 * S))
     b = Vector((0.15 * i * S, 0.1 * i * S, z1 * S))
     w = (w0 + w1) / 2 * S
-    F.box(bark_base if z0 < 5 else bark, (a + b) / 2, b - a, (z1 - z0 + 0.6) * S, w, w * 0.9, None, i * 0.2, r, atlas=CORTEZA_PX)
+    F.box(bark_base if z0 < 5 else bark, (a + b) / 2, b - a, (z1 - z0 + 0.6) * S, w, w * 0.9, None, r.uniform(-0.05, 0.05), r, atlas=CORTEZA_PX)
 for k in range(7):
     a = k / 7 * math.tau + 0.2
     d = Vector((math.cos(a), math.sin(a), 0))
-    F.box(bark_base, d * 6.4 * S + Vector((0, 0, 0.9 * S)), d + Vector((0, 0, 0.45)), 5.0 * S, 3.0 * S, 2.2 * S, None, 0, r, atlas=CORTEZA_PX)
+    F.raiz(bark_base, d, 3.9 * S, 6.25 * S, 3.0 * S, 1.87 * S, r, CORTEZA_PX)
 
 # --- ramas gruesas en abanico, cada una se bifurca una vez --------------------------------------
 top = Vector((0.75 * S, 0.5 * S, TRUNK_H))

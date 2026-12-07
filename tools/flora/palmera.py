@@ -40,7 +40,7 @@ pts = [Vector((0, 0, 0)) + bend * (i / 10) ** 2 + Vector((0, 0, H * i / 10)) for
 for i in range(10):
     a, b = pts[i], pts[i + 1]
     w = (1.6 - 0.04 * i) * S if i else 2.0 * S
-    F.box(bark_base if i < 2 else bark, (a + b) / 2, b - a, (b - a).length + w * 0.3, w, w, None, i * 0.15, r, atlas=CORTEZA_PX)
+    F.box(bark_base if i < 2 else bark, (a + b) / 2, b - a, (b - a).length + w * 0.3, w, w, None, r.uniform(-0.05, 0.05), r, atlas=CORTEZA_PX)
 # base ensanchada (bulbo de raíces)
 F.box(bark_base, Vector((0, 0, 1.0 * S)), Vector((0, 0, 1)), 2.0 * S, 3.2 * S, 3.2 * S, None, 0.4, r, atlas=CORTEZA_PX)
 top = pts[-1]

@@ -245,6 +245,19 @@ def box(bm, center, axis, length, width, depth, tile, roll=0.0, rng=None, weight
             lp[uv].uv = (px / W, 1 - py / H)
 
 
+def raiz(bm, d, r_in, length, width, height, rng, atlas):
+    """Raíz de la base: tabla que sale del tronco y baja hacia afuera hasta meterse en el suelo.
+    Así en terreno con pendiente nunca queda colgando: del lado alto se entierra, del bajo sigue el suelo."""
+    d = Vector((d.x, d.y, 0)).normalized()
+    # tramo de adentro: grueso, apenas baja; tramo de afuera: más fino y baja más hasta enterrarse
+    l1, l2 = length * 0.6, length * 0.55
+    p0 = d * r_in + Vector((0, 0, height * 0.55))
+    p1 = p0 + d * l1 + Vector((0, 0, -height * 0.35))
+    p2 = p1 + d * l2 + Vector((0, 0, -height * 0.9))
+    box(bm, (p0 + p1) / 2, p1 - p0, l1 + height * 0.3, width, height, None, rng.uniform(-0.05, 0.05), rng, atlas=atlas)
+    box(bm, (p1 + p2) / 2, p2 - p1, l2, width * 0.7, height * 0.65, None, rng.uniform(-0.05, 0.05), rng, atlas=atlas)
+
+
 def pixel_mat(name, path):
     """Material con textura pixelada (filtro 'Closest', como en Roblox con píxeles grandes)."""
     m = image_mat(name, path)

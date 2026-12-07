@@ -60,7 +60,7 @@ def chain(pts, widths, base_below=0.0, roll=0.0):
         w = widths[i]
         seg = b - a
         target = bark_base if a.z < base_below else bark
-        F.box(target, (a + b) / 2, seg, seg.length + w * 0.5, w, w * 0.92, None, roll + i * 0.12, r, atlas=CORTEZA_PX)
+        F.box(target, (a + b) / 2, seg, seg.length + w * 0.5, w, w * 0.92, None, roll + r.uniform(-0.05, 0.05), r, atlas=CORTEZA_PX)
 
 
 # --- tronco (más oscuro abajo, como el dibujo) ------------------------------------------------
@@ -70,7 +70,7 @@ chain(tp, [w * S for w in (3.6, 3.1, 2.9, 2.75, 2.6, 2.5, 2.4, 2.3, 2.2)], base_
 for k in range(4):
     a = k * math.pi / 2 + 0.4
     d = Vector((math.cos(a), math.sin(a), 0))
-    F.box(bark_base, d * 2.0 * S + Vector((0, 0, 0.7 * S)), d + Vector((0, 0, 0.35)), 3.2 * S, 1.6 * S, 1.4 * S, None, 0, r, atlas=CORTEZA_PX)
+    F.raiz(bark_base, d, 0.4 * S, 4.0 * S, 1.6 * S, 1.19 * S, r, CORTEZA_PX)
 
 # --- ramas en abanico que se bifurcan hasta el borde de la copa --------------------------------
 leaf_anchors = []

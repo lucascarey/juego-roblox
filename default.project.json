@@ -98,7 +98,8 @@
                               },
                  "StarterPlayer":  {
                                        "$properties":  {
-                                                           "EnableMouseLockOption":  false
+                                                           "EnableMouseLockOption":  false,
+                                                           "DevCameraOcclusionMode":  "Invisicam"
                                                        },
                                        "StarterPlayerScripts":  {
                                                                     "Client":  {

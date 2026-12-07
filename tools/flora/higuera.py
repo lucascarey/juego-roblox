@@ -56,7 +56,7 @@ for k in range(4):
 for k in range(6):
     a = k / 6 * math.tau
     d = Vector((math.cos(a), math.sin(a), 0))
-    F.box(bark_base, d * 4.6 * S + Vector((0, 0, 0.8 * S)), d + Vector((0, 0, 0.4)), 4.5 * S, 2.2 * S, 1.8 * S, None, 0, r, atlas=CORTEZA_PX)
+    F.raiz(bark_base, d, 2.35 * S, 5.62 * S, 2.2 * S, 1.53 * S, r, CORTEZA_PX)
 
 # --- ramas maestras casi horizontales -------------------------------------------------------------
 lobes = []  # centros de las lomas de la copa

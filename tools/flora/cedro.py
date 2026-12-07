@@ -57,7 +57,7 @@ for i in range(len(tp) - 1):
 for k in range(5):
     a = k / 5 * math.tau + 0.5
     d = Vector((math.cos(a), math.sin(a), 0))
-    F.box(bark_base, d * 2.6 * S + Vector((0, 0, 0.8 * S)), d + Vector((0, 0, 0.45)), 3.4 * S, 1.8 * S, 1.6 * S, None, 0, r, atlas=CORTEZA_PX)
+    F.raiz(bark_base, d, 0.9 * S, 4.25 * S, 1.8 * S, 1.36 * S, r, CORTEZA_PX)
 
 
 def trunk_at(z):
