@@ -96,6 +96,7 @@ for k in range(5):
     c = top + Vector((math.cos(a) * 1.4 * S, math.sin(a) * 1.4 * S, -0.6 * S))
     F.box(bm, c, Vector((1, 0, 0)), 1.1 * S, 1.1 * S, 1.1 * S, FOLLAJE[2], a, r, weights, "Raiz", atlas=HOJAS_PX)
 
+print("CARAS_OCULTAS", F.cull_hidden(bm, weights))
 bm.verts.index_update()
 w_idx = [(v.index, b) for v, b in weights]
 leaves = F.make_object("Palmera_Hojas", bm, F.pixel_mat("PalmeraHojas", os.path.join(TEX, "palmera_hojas.png")), smooth=False)

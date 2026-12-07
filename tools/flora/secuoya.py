@@ -127,6 +127,7 @@ for _ in range(40):
     p = Vector((r.gauss(0, 1.6 * S), r.gauss(0, 1.6 * S), H - abs(r.gauss(0, 2.5 * S))))
     leafbox(p, Vector((1, 0, 0)), 5.0, 4.5, 3.5, FOLLAJE[1] if r.random() < 0.6 else FOLLAJE[3])
 
+print("CARAS_OCULTAS", F.cull_hidden(bm, weights))
 bm.verts.index_update()
 w_idx = [(v.index, b) for v, b in weights]
 leaves = F.make_object("Secuoya_Hojas", bm, F.pixel_mat("SecuoyaHojas", os.path.join(TEX, "secuoya_hojas.png")), smooth=False)

@@ -165,6 +165,7 @@ while filled < 330:
     leafbox(p - n * 4.5, Vector((1, 0, 0)), 8.0, 8.0, 6.0, FOLLAJE[2], r.uniform(0, 1.5))
     filled += 1
 
+print("CARAS_OCULTAS", F.cull_hidden(bm, weights))
 bm.verts.index_update()
 w_idx = [(v.index, b) for v, b in weights]
 leaves = F.make_object("Higuera_Hojas", bm, F.pixel_mat("HigueraHojas", os.path.join(TEX, "higuera_hojas.png")), smooth=False)

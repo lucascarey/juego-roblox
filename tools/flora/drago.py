@@ -157,6 +157,7 @@ for k in range(130):
     ln = r.uniform(3.5, 5.0)
     leafbox(root + out * (ln * 0.4), out, ln, 1.3, 0.45, FOLLAJE[r.choice((0, 1, 2))], r.uniform(-0.8, 0.8))
 
+print("CARAS_OCULTAS", F.cull_hidden(bm, weights))
 bm.verts.index_update()
 w_idx = [(v.index, b) for v, b in weights]
 leaves = F.make_object("Drago_Hojas", bm, F.pixel_mat("DragoHojas", os.path.join(TEX, "drago_hojas.png")), smooth=False)

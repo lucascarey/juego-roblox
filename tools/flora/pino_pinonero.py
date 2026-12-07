@@ -166,6 +166,7 @@ for ring, cnt in ((0.0, 6), (0.3, 12), (0.55, 18), (0.78, 26)):
         c = Vector((math.cos(a) * ring * CANOPY_R, math.sin(a) * ring * CANOPY_R, CANOPY_Z + (2.2 - ring * 1.5) * S))
         leafbox(c, Vector((math.cos(a), math.sin(a), 0)), 8.0, 8.0, 7.0 - ring * 3.5, FOLLAJE[2])
 
+print("CARAS_OCULTAS", F.cull_hidden(bm, weights))
 bm.verts.index_update()
 w_idx = [(v.index, b) for v, b in weights]
 leaves = F.make_object("PinoPinonero_Hojas", bm, F.pixel_mat("PinoHojas", os.path.join(TEX, "pino_hojas.png")), smooth=False)

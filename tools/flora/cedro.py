@@ -138,6 +138,7 @@ for i, (c, rad, th) in enumerate(pads):
         p = c + Vector((math.cos(a) * d, math.sin(a) * d * 0.8, -th * 0.35))
         F.box(bm, p, Vector((1, 0, 0)), 8.0, 7.0, th * 0.7, FOLLAJE[2], r.uniform(0, 1.5), r, weights, bone, atlas=HOJAS_PX)
 
+print("CARAS_OCULTAS", F.cull_hidden(bm, weights))
 bm.verts.index_update()
 w_idx = [(v.index, b) for v, b in weights]
 leaves = F.make_object("Cedro_Hojas", bm, F.pixel_mat("CedroHojas", os.path.join(TEX, "cedro_hojas.png")), smooth=False)
