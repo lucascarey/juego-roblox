@@ -56,6 +56,8 @@ FACES = {
 
 
 def render(data, atlas, view, size=520, light=np.array([0.35, 0.8, -0.45])):
+    PPS = data.get("pps", 4)
+    UPSCALE = atlas.width / (data["atlasStuds"][0] * PPS)
     parts = data["parts"]
     world = solve(parts)
     light = light / np.linalg.norm(light)
@@ -116,7 +118,10 @@ def main():
         POSE.update(json.loads(sys.argv[3]))  # ej. '{"Rear": [35, 0, 0]}'
         globals()["BG"] = (40, 40, 42)
     data = json.loads((ROOT / "src" / "shared" / "Creatures" / "Data" / f"{name}.json").read_text(encoding="utf-8"))
-    atlas = Image.open(ROOT / "assets" / "textures" / f"{name}_atlas.png").convert("RGB")
+    tex = ROOT / "assets" / "textures" / f"{name}_atlas.png"
+    if not tex.exists():
+        tex = ROOT / "assets" / "textures" / f"{name}_skin1_atlas.png"  # presas: solo atlas por skin
+    atlas = Image.open(tex).convert("RGB")
     views = [(0, math.radians(12)), (math.radians(90), math.radians(10)), (math.radians(180), math.radians(89)), (math.radians(-140), math.radians(30))]
     imgs = [render(data, atlas, v) for v in views]
     sheet = Image.new("RGB", (520 * 2, 520 * 2), (255, 255, 255))

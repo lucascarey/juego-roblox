@@ -45,6 +45,11 @@ export type Stats = {
 	swim: { style: string, speed: number, sprint: number }?,
 	armElbow: boolean?, -- las delanteras son brazos: el codo dobla hacia atrás (Picón, como un espinosaurio)
 	idleUpright: boolean?, -- quieta se para en las patas traseras (Picón); camina y corre en cuatro
+	-- Presas (Lucas 2026-12-04): fauna chica no jugable. meat = carne fija del cadáver (cada unidad llena el doble
+	-- de la barra de comida: 0.125 = 25%). hop = bípeda que avanza a saltos con las dos patas juntas (Saltón).
+	meat: number?,
+	hop: boolean?,
+	prey: boolean?, -- no jugable (sin estación en el zoo, sin huevo ni crías)
 }
 
 -- Conducta de la especie como NPC (pedido de Lucas 2026-12-02).
@@ -230,6 +235,44 @@ local SpeciesStats: { [string]: Stats } = {
 		ai = { social = "Solitaria", roam = 40, flee = 0.3, style = "Solitario", water = true, graze = true },
 	},
 }
+
+-- Presas (Lucas 2026-12-04): chicas, cobardes (PreyAI) y una sola llena el 25% de la barra de comida. Nunca
+-- atacan (daño 0). Aparecen ya adultas, un poco más chicas que una cría de Musgo, y varían de tamaño.
+local function prey(walk: number, sprint: number, hp: number, extra: { [string]: any }): Stats
+	local st: any = {
+		walk = walk,
+		sprint = sprint,
+		jumpPower = 30,
+		jumpGravity = 0.7,
+		jumpForward = 10,
+		maxHealth = hp,
+		stamina = 100,
+		sprintCost = 10,
+		jumpCost = 15,
+		staminaRegen = 15,
+		regenRest = 2,
+		regenSleep = 4,
+		standUpRest = 0.8, -- se levantan enseguida (asustadizas)
+		standUpSleep = 1.6,
+		damageTail = 0,
+		damageHead = 0,
+		primary = "Cabezazo",
+		secondary = "Cabezazo",
+		frontAttack = "Cabezazo",
+		sizeRange = { 0.85, 1.1 },
+		youngSpeed = 1,
+		meat = 0.125,
+		prey = true,
+		ai = { social = "Solitaria", roam = 40, openGround = true, flee = 1, style = "Cobarde" },
+	}
+	for k, v in extra do
+		st[k] = v
+	end
+	return st
+end
+-- Más lentas que una cazadora corriendo (Lucas 2026-12-06: "todavía es muy difícil darles mordiscos").
+SpeciesStats.Salton = prey(4, 17, 24, { hop = true })
+SpeciesStats.Hociquin = prey(4.5, 15, 30, { armor = 0.85 })
 
 -- Las crías son más lentas y más débiles.
 local function ageScale(age: number): number
