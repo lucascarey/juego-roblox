@@ -6,7 +6,7 @@
 --     máximo y no se ve en 0.
 -- Todo es nativo (Frames + UICorner + UIStroke), sin imágenes subidas ni emojis: anillos de progreso con la
 -- técnica de dos mitades recortadas y un UIGradient de borde duro en el UIStroke (skill roblox-ui-maker); el
--- relleno del corazón es un CanvasGroup que recorta las piezas giradas.
+-- corazón son franjas horizontales y el relleno es un Frame que las recorta desde arriba.
 
 local SurvivalHUD = {}
 SurvivalHUD.__index = SurvivalHUD
@@ -77,15 +77,35 @@ local function diamond(parent: Instance, color: Color3, x: number, y: number, si
 	return f
 end
 
--- Corazón dentro de un cuadro de size × size px: un cuadrado girado y dos círculos sobre sus lados de arriba.
+-- Corazón dentro de un cuadro de size × size px, armado con franjas horizontales (sin piezas giradas, así un
+-- Frame con ClipsDescendants lo puede recortar: el CanvasGroup no recorta lo que se sale). Forma: la curva
+-- (x² + y² - 1)³ - x² y³ <= 0, de a franjas de ROW px.
+local ROW = 2
 local function heartShape(parent: Instance, color: Color3, size: number, pos: UDim2, anchor: Vector2): Frame
 	local box = frame(parent, { Size = UDim2.fromOffset(size, size), Position = pos, AnchorPoint = anchor })
-	local a = 0.586 -- lado del cuadrado (fracción del ancho): ancho total = a * (1 + 1/√2)
-	local h = a / math.sqrt(2) -- media diagonal
-	local cy = 0.543
-	diamond(box, color, 0.5, cy, a, 1)
-	blob(box, color, 0.5 - h / 2, cy - h / 2, a, a)
-	blob(box, color, 0.5 + h / 2, cy - h / 2, a, a)
+	local rows = math.max(1, math.floor(size / ROW))
+	local steps = 120
+	for r = 0, rows - 1 do
+		-- y de la curva: 1.25 arriba a -1.1 abajo (la curva ocupa x de -1.14 a 1.14).
+		local y = 1.25 - (r + 0.5) / rows * 2.35
+		local runStart: number? = nil
+		for i = 0, steps do
+			local x = -1.2 + i / steps * 2.4
+			local inside = i < steps and (x * x + y * y - 1) ^ 3 - x * x * y ^ 3 <= 0
+			if inside and not runStart then
+				runStart = x
+			elseif not inside and runStart then
+				local x0, x1 = (runStart + 1.2) / 2.4, (x + 1.2) / 2.4
+				frame(box, {
+					Position = UDim2.new(x0, 0, 0, r * size / rows),
+					Size = UDim2.new(x1 - x0, 0, 0, math.ceil(size / rows) + 0.5),
+					BackgroundColor3 = color,
+					BackgroundTransparency = 0,
+				})
+				runStart = nil
+			end
+		end
+	end
 	return box
 end
 
@@ -117,20 +137,39 @@ local function meatIcon(box: Frame)
 	blob(box, Color3.new(1, 1, 1), 0.48, 0.46, 0.16, 0.08, -40).BackgroundTransparency = 0.45
 end
 
-local function boltIcon(box: Frame)
-	local function bar(x: number, y: number, w: number, h: number, rot: number)
-		frame(box, {
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(x, y),
-			Size = UDim2.fromScale(w, h),
-			Rotation = rot,
-			BackgroundColor3 = C.staminaIcon,
-			BackgroundTransparency = 0,
-		})
+-- Polígono relleno de a franjas horizontales (puntos en fracciones del cuadro).
+local function polygonRows(box: Frame, color: Color3, pts: { Vector2 }, rows: number)
+	for r = 0, rows - 1 do
+		local y = (r + 0.5) / rows
+		local xs = {}
+		for i = 1, #pts do
+			local a, b = pts[i], pts[i % #pts + 1]
+			if (a.Y <= y and b.Y > y) or (b.Y <= y and a.Y > y) then
+				table.insert(xs, a.X + (y - a.Y) / (b.Y - a.Y) * (b.X - a.X))
+			end
+		end
+		table.sort(xs)
+		for i = 1, #xs - 1, 2 do
+			frame(box, {
+				Position = UDim2.fromScale(xs[i], r / rows),
+				Size = UDim2.new(xs[i + 1] - xs[i], 0, 1 / rows, 1),
+				BackgroundColor3 = color,
+				BackgroundTransparency = 0,
+			})
+		end
 	end
-	bar(0.56, 0.3, 0.2, 0.46, 24) -- trazo de arriba
-	bar(0.5, 0.52, 0.42, 0.13, -12) -- quiebre
-	bar(0.43, 0.73, 0.14, 0.42, 24) -- trazo de abajo, más fino
+end
+
+local function boltIcon(box: Frame)
+	polygonRows(box, C.staminaIcon, {
+		Vector2.new(0.62, 0.02),
+		Vector2.new(0.2, 0.56),
+		Vector2.new(0.46, 0.56),
+		Vector2.new(0.36, 0.98),
+		Vector2.new(0.8, 0.42),
+		Vector2.new(0.54, 0.42),
+		Vector2.new(0.66, 0.02),
+	}, 24)
 end
 
 type Ring = { root: Frame, right: UIGradient, left: UIGradient, icon: Frame, value: number, shown: number }
@@ -214,7 +253,7 @@ export type HUD = typeof(setmetatable(
 	{} :: {
 		gui: ScreenGui,
 		scale: UIScale,
-		heartFill: CanvasGroup,
+		heartFill: Frame,
 		heartBox: Frame,
 		rings: { water: Ring, food: Ring, stamina: Ring },
 		hp: number,
@@ -252,17 +291,18 @@ function SurvivalHUD.new(gui: ScreenGui): HUD
 	heartShape(heartBox, C.dark, HEART + 2 * pad, UDim2.fromScale(0.5, 0.5), Vector2.new(0.5, 0.5))
 	local inner = HEART - 2
 	heartShape(heartBox, C.heartEmpty, inner, UDim2.fromScale(0.5, 0.5), Vector2.new(0.5, 0.5))
-	local fill = Instance.new("CanvasGroup")
+	local fill = Instance.new("Frame")
 	fill.Name = "Relleno"
 	fill.BackgroundTransparency = 1
 	fill.BorderSizePixel = 0
+	fill.ClipsDescendants = true
 	fill.AnchorPoint = Vector2.new(0.5, 1)
 	fill.Position = UDim2.new(0.5, 0, 0.5, inner / 2)
 	fill.Size = UDim2.fromOffset(inner, inner)
 	fill.Parent = heartBox
 	heartShape(fill, C.heart, inner, UDim2.fromScale(0, 1), Vector2.new(0, 1))
 	-- Brillo arriba a la izquierda (encima del relleno, sólo se ve con vida alta).
-	local shine = blob(fill, C.heartShine, 0.3, 0.3, 0.16, 0.1, -40)
+	local shine = blob(fill, C.heartShine, 0.3, 0.3, 0.16, 0.1)
 	shine.BackgroundTransparency = 0.35
 	shine.Position = UDim2.new(0, inner * 0.3, 1, -inner * 0.7)
 	shine.Size = UDim2.fromOffset(inner * 0.16, inner * 0.1)
@@ -291,8 +331,8 @@ function SurvivalHUD.update(self: HUD, dt: number, health: number, water: number
 		self.scale.Scale = math.clamp(cam.ViewportSize.Y / 1080, 0.7, 1.15)
 	end
 	self.hp += (math.clamp(health, 0, 1) - self.hp) * (1 - math.exp(-dt * 10))
-	-- El corazón dibujado ocupa del 4% al 96% del cuadro: el relleno se mide sobre esa altura.
-	local h = if self.hp <= 0.001 then 0 else (0.04 + 0.92 * self.hp)
+	-- El corazón dibujado ocupa del 0% al ~95% del cuadro desde abajo: el relleno se mide sobre esa altura.
+	local h = if self.hp <= 0.001 then 0 else 0.03 + 0.92 * self.hp
 	local fullInner = HEART - 2
 	self.heartFill.Size = UDim2.fromOffset(fullInner, math.round(fullInner * h))
 	-- El corazón de adentro queda fijo abajo (AnchorPoint 0,1) y la caja lo recorta desde arriba.
