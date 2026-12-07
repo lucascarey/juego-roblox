@@ -82,7 +82,7 @@ waterParams.FilterType = Enum.RaycastFilterType.Include
 waterParams.IgnoreWater = false
 
 -- Agua al alcance: las patas de adelante casi adentro del agua (Lucas 2026-12-04: antes tomaba desde lejos).
--- Se mira justo delante del pecho; tiene que haber agua y la superficie tiene que estar cerca de los pies.
+-- Se mira justo delante de las patas de adelante; tiene que haber agua y la superficie cerca de los pies.
 -- Devuelve el punto de la superficie del agua donde bebe, o nil.
 function Interact.water(model: Model, tol: number?): Vector3?
 	local chest = (model:FindFirstChild("Chest") or model.PrimaryPart) :: BasePart?
@@ -96,8 +96,18 @@ function Interact.water(model: Model, tol: number?): Vector3?
 	-- Altura de los pies: la Root del jugador flota HipHeight sobre el suelo.
 	local hum = model:FindFirstChildOfClass("Humanoid")
 	local feetY = if hum then root.Position.Y - root.Size.Y / 2 - hum.HipHeight else root.Position.Y - root.Size.Y
-	for _, ahead in { 0, 0.6 * k, 1.2 * k } do
-		local at = chest.Position + f * (chest.Size.Z * 0.5 + ahead)
+	-- Desde el pie de más adelante (las piezas "Foot..."); sin pies, desde el frente del pecho.
+	local from, bestD = chest.Position + f * chest.Size.Z * 0.5, -math.huge
+	for _, part in model:GetChildren() do
+		if part:IsA("BasePart") and string.sub(part.Name, 1, 4) == "Foot" then
+			local d = (part.Position - root.Position):Dot(f)
+			if d > bestD then
+				from, bestD = part.Position + f * part.Size.Z * 0.5, d
+			end
+		end
+	end
+	for _, ahead in { 0, 0.5 * k, 1 * k } do
+		local at = from + f * ahead
 		local top = math.max(chest.Position.Y, feetY) + 8
 		local hit = workspace:Raycast(Vector3.new(at.X, top, at.Z), Vector3.new(0, feetY - 4 - top, 0), waterParams)
 		-- Metida en el agua también vale; parada en la orilla alta, no.
