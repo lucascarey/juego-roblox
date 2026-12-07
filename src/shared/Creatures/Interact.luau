@@ -68,7 +68,9 @@ function Interact.corpse(model: Model, tol: number?): Model?
 			local lp = cf:PointToObjectSpace(p)
 			local h = size / 2
 			local q = Vector3.new(math.clamp(lp.X, -h.X, h.X), math.clamp(lp.Y, -h.Y, h.Y), math.clamp(lp.Z, -h.Z, h.Z))
-			local d = (lp - q).Magnitude
+			-- La cabeza baja a comer: lo vertical cuenta poco (hasta 4 studs de alto no importa).
+			local w = cf:VectorToWorldSpace(lp - q)
+			local d = Vector3.new(w.X, 0, w.Z).Magnitude + math.max(0, math.abs(w.Y) - 4)
 			if d < bestD then
 				best, bestD = c, d
 			end
