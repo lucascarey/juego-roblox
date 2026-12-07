@@ -58,7 +58,7 @@ for i in range(n):
 for k in range(4):
     a = k / 4 * math.tau + r.uniform(0, 0.6)
     d = Vector((math.cos(a), math.sin(a), 0))
-    F.box(bark_base, d * 1.5 * S + Vector((0, 0, 0.5 * S)), d + Vector((0, 0, 0.6)), 2.4 * S, 1.2 * S, 1.1 * S, None, 0, r, atlas=CORTEZA_PX)
+    F.raiz(bark_base, d, 0.3 * S, 3.0 * S, 1.2 * S, 0.94 * S, r, CORTEZA_PX)
 
 
 def trunk_at(z):
@@ -138,6 +138,7 @@ for i, (c, rx, ry, th, yw) in enumerate(clouds):
         p = c + ax * math.cos(a) * d * rx + ay * math.sin(a) * d * ry + Vector((0, 0, -th * 0.35))
         F.box(bm, p, ax, min(8.0, rx * 1.2), min(7.0, ry * 1.2), th * 0.7, FOLLAJE[2], r.uniform(-0.4, 0.4), r, weights, bone, atlas=HOJAS_PX)
 
+print("CARAS_OCULTAS", F.cull_hidden(bm, weights))
 bm.verts.index_update()
 w_idx = [(v.index, b) for v, b in weights]
 leaves = F.make_object("PinoSilvestre_Hojas", bm, F.pixel_mat("SilvestreHojas", os.path.join(TEX, "silvestre_hojas.png")), smooth=False)

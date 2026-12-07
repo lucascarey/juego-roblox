@@ -17,6 +17,7 @@ from mathutils import Matrix, Vector
 
 def reset():
     bpy.ops.wm.read_factory_settings(use_empty=True)
+    _BOXES.clear()
 
 
 def image_mat(name, path, alpha=False):
@@ -193,8 +194,18 @@ ATLAS_PX = (128, 64)  # tamaño lógico del atlas en píxeles (antes de agrandar
 PPS = 4  # píxeles por stud
 
 
-def box(bm, center, axis, length, width, depth, tile, roll=0.0, rng=None, weights=None, bone=None, atlas=None):
+# Cajas armadas por malla, para sacar después las caras que quedan enterradas dentro de otra caja.
+_BOXES = {}
+FACES_ALL = (0, 1, 2, 3, 4, 5)
+FACES_FLAT = (0, 1)  # solo las dos caras anchas: una hoja fina vista como plano de doble cara
+FACES_NO_CAPS = (0, 1, 2, 3)  # sin las tapas de las puntas (tramos que siguen en otra caja)
+
+
+def box(bm, center, axis, length, width, depth, tile, roll=0.0, rng=None, weights=None, bone=None, atlas=None, faces=FACES_ALL):
     """Caja orientada: 'axis' es la dirección del largo.
+
+    faces: qué caras armar (índices: 0-1 anchas width x length, 2-3 de canto depth x length,
+    4-5 tapas width x depth). Rendimiento (2026-12-07): las hojas finas solo necesitan las anchas.
 
     tile = (x, y, w, h) en píxeles de un atlas de tamaño 'atlas' (por defecto ATLAS_PX): la cara toma
     un recorte de ese tamaño real (4 px/stud) con desplazamiento aleatorio.
@@ -219,7 +230,7 @@ def box(bm, center, axis, length, width, depth, tile, roll=0.0, rng=None, weight
                 corners[(sx, sy, sz)] = v
                 if weights is not None and bone:
                     weights.append((v, bone))
-    faces = [
+    face_defs = [
         ([(-1, -1, -1), (1, -1, -1), (1, -1, 1), (-1, -1, 1)], width, length),
         ([(1, 1, -1), (-1, 1, -1), (-1, 1, 1), (1, 1, 1)], width, length),
         ([(1, -1, -1), (1, 1, -1), (1, 1, 1), (1, -1, 1)], depth, length),
@@ -227,9 +238,10 @@ def box(bm, center, axis, length, width, depth, tile, roll=0.0, rng=None, weight
         ([(-1, -1, 1), (1, -1, 1), (1, 1, 1), (-1, 1, 1)], width, depth),
         ([(-1, 1, -1), (1, 1, -1), (1, -1, -1), (-1, -1, -1)], width, depth),
     ]
+    _BOXES.setdefault(id(bm), []).append((c, ax, side, up, hl, hw, hd))
     W, H = atlas or ATLAS_PX
-    for keys, fw, fh in faces:
-        f = bm.faces.new([corners[k] for k in keys])
+    for fi, (keys, fw, fh) in enumerate(face_defs):
+        # el azar se consume igual aunque la cara no se arme: así la forma de la planta no cambia
         if tile is None:
             # repetición: textura de W x H px; desplazamiento al azar para que las cajas no coincidan
             ox = rng.uniform(0, W) if rng else 0
@@ -240,9 +252,94 @@ def box(bm, center, axis, length, width, depth, tile, roll=0.0, rng=None, weight
             pw, ph = min(fw * PPS, tw), min(fh * PPS, th)
             ox = tx + ((rng.uniform(0, tw - pw)) if rng else 0)
             oy = ty + ((rng.uniform(0, th - ph)) if rng else 0)
+        if fi not in faces:
+            continue
+        f = bm.faces.new([corners[k] for k in keys])
         quad = [(ox, oy + ph), (ox + pw, oy + ph), (ox + pw, oy), (ox, oy)]
         for lp, (px, py) in zip(f.loops, quad):
             lp[uv].uv = (px / W, 1 - py / H)
+
+
+def raiz(bm, d, r_in, length, width, height, rng, atlas):
+    """Raíz de la base: tabla que sale del tronco y baja hacia afuera hasta meterse en el suelo.
+    Así en terreno con pendiente nunca queda colgando: del lado alto se entierra, del bajo sigue el suelo."""
+    d = Vector((d.x, d.y, 0)).normalized()
+    # tramo de adentro: grueso, apenas baja; tramo de afuera: más fino y baja más hasta enterrarse
+    l1, l2 = length * 0.6, length * 0.55
+    p0 = d * r_in + Vector((0, 0, height * 0.55))
+    p1 = p0 + d * l1 + Vector((0, 0, -height * 0.35))
+    p2 = p1 + d * l2 + Vector((0, 0, -height * 0.9))
+    box(bm, (p0 + p1) / 2, p1 - p0, l1 + height * 0.3, width, height, None, rng.uniform(-0.05, 0.05), rng, atlas=atlas)
+    box(bm, (p1 + p2) / 2, p2 - p1, l2, width * 0.7, height * 0.65, None, rng.uniform(-0.05, 0.05), rng, atlas=atlas)
+
+
+def _inside(p, b, eps):
+    c, ax, side, up, hl, hw, hd = b
+    d = p - c
+    return abs(d.dot(ax)) < hl - eps and abs(d.dot(side)) < hw - eps and abs(d.dot(up)) < hd - eps
+
+
+def cull_hidden(bm, weights=None, eps=0.004):
+    """Saca las caras que quedan enteras dentro de otra caja de la misma malla (no se ven nunca).
+
+    Una cara se borra solo si una grilla de 5x5 puntos sobre ella (hasta el 97% del borde) queda toda
+    dentro de otras cajas (puede ser la unión de varias), o si su centro y sus esquinas (un poco hacia
+    adentro) están dentro de una misma caja (las tapas de los tramos que siguen en otra caja). Después borra los vértices sueltos y los saca de 'weights'.
+    Devuelve cuántas caras borró.
+    """
+    boxes = _BOXES.get(id(bm), [])
+    if not boxes:
+        return 0
+    cell = 4.0
+    grid = {}
+    for i, b in enumerate(boxes):
+        c, _, _, _, hl, hw, hd = b
+        r = (hl * hl + hw * hw + hd * hd) ** 0.5
+        for x in range(int((c.x - r) // cell), int((c.x + r) // cell) + 1):
+            for y in range(int((c.y - r) // cell), int((c.y + r) // cell) + 1):
+                for z in range(int((c.z - r) // cell), int((c.z + r) // cell) + 1):
+                    grid.setdefault((x, y, z), []).append(i)
+    def covered(p):
+        for i in grid.get((int(p.x // cell), int(p.y // cell), int(p.z // cell)), ()):
+            if _inside(p, boxes[i], eps):
+                return True
+        return False
+
+    dead = []
+    n = 5  # muestras por lado de cada cara (cubren hasta el 97% del borde)
+    for f in bm.faces:
+        if len(f.verts) != 4:
+            continue
+        a, b, c, d = (v.co for v in f.verts)
+        cen = (a + b + c + d) / 4
+        ok = True
+        for i in range(n):
+            u = 0.03 + 0.94 * i / (n - 1)
+            for j in range(n):
+                w = 0.03 + 0.94 * j / (n - 1)
+                p = (a.lerp(b, u)).lerp(d.lerp(c, u), w)
+                if not covered(p):
+                    ok = False
+                    break
+            if not ok:
+                break
+        if ok and covered(cen):
+            dead.append(f)
+            continue
+        # o entera dentro de una sola caja (centro y esquinas un poco hacia adentro): tapas de tramos
+        pts = [cen] + [cen.lerp(v.co, 0.85) for v in f.verts]
+        for i in grid.get((int(cen.x // cell), int(cen.y // cell), int(cen.z // cell)), ()):
+            if all(_inside(p, boxes[i], eps) for p in pts):
+                dead.append(f)
+                break
+    if dead:
+        bmesh.ops.delete(bm, geom=dead, context="FACES_ONLY")
+    loose = [v for v in bm.verts if not v.link_faces]
+    if loose:
+        bmesh.ops.delete(bm, geom=loose, context="VERTS")
+    if weights is not None:
+        weights[:] = [(v, b) for v, b in weights if v.is_valid]
+    return len(dead)
 
 
 def pixel_mat(name, path):

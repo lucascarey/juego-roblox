@@ -56,7 +56,7 @@ for k in range(4):
 for k in range(6):
     a = k / 6 * math.tau
     d = Vector((math.cos(a), math.sin(a), 0))
-    F.box(bark_base, d * 4.6 * S + Vector((0, 0, 0.8 * S)), d + Vector((0, 0, 0.4)), 4.5 * S, 2.2 * S, 1.8 * S, None, 0, r, atlas=CORTEZA_PX)
+    F.raiz(bark_base, d, 2.35 * S, 5.62 * S, 2.2 * S, 1.53 * S, r, CORTEZA_PX)
 
 # --- ramas maestras casi horizontales -------------------------------------------------------------
 lobes = []  # centros de las lomas de la copa
@@ -165,6 +165,7 @@ while filled < 330:
     leafbox(p - n * 4.5, Vector((1, 0, 0)), 8.0, 8.0, 6.0, FOLLAJE[2], r.uniform(0, 1.5))
     filled += 1
 
+print("CARAS_OCULTAS", F.cull_hidden(bm, weights))
 bm.verts.index_update()
 w_idx = [(v.index, b) for v, b in weights]
 leaves = F.make_object("Higuera_Hojas", bm, F.pixel_mat("HigueraHojas", os.path.join(TEX, "higuera_hojas.png")), smooth=False)

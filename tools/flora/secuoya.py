@@ -43,12 +43,12 @@ for i in range(n):
     z0 = H * 0.92 * i / n
     z1 = H * 0.92 * (i + 1) / n
     w = (4.6 - 3.6 * (i / n) ** 0.8) * S
-    F.box(bark_base if i < 3 else bark, Vector((0, 0, (z0 + z1) / 2)), Vector((0, 0, 1)), z1 - z0 + 0.5, w, w, None, i * 0.25, r, atlas=CORTEZA_PX)
+    F.box(bark_base if i < 3 else bark, Vector((0, 0, (z0 + z1) / 2)), Vector((0, 0, 1)), z1 - z0 + 0.5, w, w, None, r.uniform(-0.05, 0.05), r, atlas=CORTEZA_PX)
 # base acampanada con contrafuertes
 for k in range(6):
     a = k / 6 * math.tau + 0.2
     d = Vector((math.cos(a), math.sin(a), 0))
-    F.box(bark_base, d * 3.0 * S + Vector((0, 0, 0.9 * S)), d + Vector((0, 0, 0.45)), 4.0 * S, 2.4 * S, 2.2 * S, None, 0, r, atlas=CORTEZA_PX)
+    F.raiz(bark_base, d, 1.0 * S, 5.0 * S, 2.4 * S, 1.87 * S, r, CORTEZA_PX)
 
 
 def crown_r(z):
@@ -127,6 +127,7 @@ for _ in range(40):
     p = Vector((r.gauss(0, 1.6 * S), r.gauss(0, 1.6 * S), H - abs(r.gauss(0, 2.5 * S))))
     leafbox(p, Vector((1, 0, 0)), 5.0, 4.5, 3.5, FOLLAJE[1] if r.random() < 0.6 else FOLLAJE[3])
 
+print("CARAS_OCULTAS", F.cull_hidden(bm, weights))
 bm.verts.index_update()
 w_idx = [(v.index, b) for v, b in weights]
 leaves = F.make_object("Secuoya_Hojas", bm, F.pixel_mat("SecuoyaHojas", os.path.join(TEX, "secuoya_hojas.png")), smooth=False)

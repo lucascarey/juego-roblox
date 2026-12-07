@@ -40,7 +40,7 @@ pts = [Vector((0, 0, 0)) + bend * (i / 10) ** 2 + Vector((0, 0, H * i / 10)) for
 for i in range(10):
     a, b = pts[i], pts[i + 1]
     w = (1.6 - 0.04 * i) * S if i else 2.0 * S
-    F.box(bark_base if i < 2 else bark, (a + b) / 2, b - a, (b - a).length + w * 0.3, w, w, None, i * 0.15, r, atlas=CORTEZA_PX)
+    F.box(bark_base if i < 2 else bark, (a + b) / 2, b - a, (b - a).length + w * 0.3, w, w, None, r.uniform(-0.05, 0.05), r, atlas=CORTEZA_PX)
 # base ensanchada (bulbo de raíces)
 F.box(bark_base, Vector((0, 0, 1.0 * S)), Vector((0, 0, 1)), 2.0 * S, 3.2 * S, 3.2 * S, None, 0.4, r, atlas=CORTEZA_PX)
 top = pts[-1]
@@ -96,6 +96,7 @@ for k in range(5):
     c = top + Vector((math.cos(a) * 1.4 * S, math.sin(a) * 1.4 * S, -0.6 * S))
     F.box(bm, c, Vector((1, 0, 0)), 1.1 * S, 1.1 * S, 1.1 * S, FOLLAJE[2], a, r, weights, "Raiz", atlas=HOJAS_PX)
 
+print("CARAS_OCULTAS", F.cull_hidden(bm, weights))
 bm.verts.index_update()
 w_idx = [(v.index, b) for v, b in weights]
 leaves = F.make_object("Palmera_Hojas", bm, F.pixel_mat("PalmeraHojas", os.path.join(TEX, "palmera_hojas.png")), smooth=False)

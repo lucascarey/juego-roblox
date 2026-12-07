@@ -46,7 +46,7 @@ local SEP_PLANTA_TRONCO = 7
 
 export type Evitar = { centro: Vector3, radio: number }
 
-type Plantilla = { modelo: Model, radio: number, abajo: number }
+type Plantilla = { modelo: Model, radio: number, abajo: number, base: number }
 
 local rayParams = RaycastParams.new()
 rayParams.IgnoreWater = false
@@ -70,18 +70,28 @@ local function extents(p: BasePart): (number, number, number)
 end
 
 -- Radio de la copa (horizontal, desde el pivot) y cuánto queda el punto más bajo por debajo del pivot.
-local function medir(m: Model): (number, number)
+-- Radio de la copa (horizontal, desde el pivot), cuánto queda el nivel del suelo por debajo del pivot y
+-- radio de la base del tronco. El nivel del suelo es el hueso Raiz (el origen del modelo en Blender): las
+-- raíces de los árboles siguen más abajo, enterradas, así que no sirve tomar el punto más bajo.
+local function medir(m: Model): (number, number, number)
 	local pv = m:GetPivot().Position
-	local radio, abajo = 0, -math.huge
+	local radio, abajo, base = 0, -math.huge, 0
 	for _, d in m:GetDescendants() do
 		if d:IsA("BasePart") then
 			local ex, ey, ez = extents(d)
 			local p = d.Position
 			radio = math.max(radio, math.abs(p.X - pv.X) + ex, math.abs(p.Z - pv.Z) + ez)
 			abajo = math.max(abajo, pv.Y - (p.Y - ey))
+			if string.find(d.Name, "TroncoBase") then
+				base = math.max(base, ex, ez)
+			end
 		end
 	end
-	return radio, abajo
+	local raiz = m:FindFirstChild("Raiz", true)
+	if raiz and raiz:IsA("Bone") then
+		abajo = pv.Y - raiz.WorldPosition.Y
+	end
+	return radio, abajo, base
 end
 
 local function elegir(rng: Random, pesos: { [string]: number }): string
@@ -157,8 +167,8 @@ function FloraBuilder.build(evitar: { Evitar }): (number, number)
 	for _, m in fuente:GetChildren() do
 		if m:IsA("Model") then
 			local especie = string.match(m.Name, "^(.-)_%a$") or m.Name
-			local radio, abajo = medir(m)
-			local t = { modelo = m, radio = radio, abajo = abajo }
+			local radio, abajo, base = medir(m)
+			local t = { modelo = m, radio = radio, abajo = abajo, base = base }
 			especies[especie] = especies[especie] or {}
 			table.insert(especies[especie], t)
 			porNombre[m.Name] = t
@@ -185,10 +195,23 @@ function FloraBuilder.build(evitar: { Evitar }): (number, number)
 		if not hit or hit.Material == Enum.Material.Water then
 			return false
 		end
+		-- En pendiente se apoya en el punto más bajo alrededor de la base: del lado bajo las raíces llegan
+		-- al suelo y del lado alto quedan enterradas (nunca colgando en el aire).
+		local y = hit.Position.Y
+		local r = t.base * escala * 0.85
+		if r > 0.5 then
+			for k = 0, 7 do
+				local a = k / 8 * 2 * math.pi
+				local h = suelo(x + math.cos(a) * r, z + math.sin(a) * r)
+				if h and h.Material ~= Enum.Material.Water then
+					y = math.min(y, h.Position.Y)
+				end
+			end
+		end
 		local c = t.modelo:Clone()
 		c:ScaleTo(c:GetScale() * escala)
 		local yaw = CFrame.Angles(0, rng:NextNumber(0, 2 * math.pi), 0)
-		c:PivotTo(CFrame.new(x, hit.Position.Y + t.abajo * escala - hundir, z) * yaw * t.modelo:GetPivot().Rotation)
+		c:PivotTo(CFrame.new(x, y + t.abajo * escala - hundir, z) * yaw * t.modelo:GetPivot().Rotation)
 		c.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 		-- Rendimiento: el importador de FBX deja una carpeta InitialPoses (3 CFrameValue por hueso) y un
 		-- AnimationController que no usamos; con miles de plantas eran ~140.000 instancias de más.
@@ -229,7 +252,7 @@ function FloraBuilder.build(evitar: { Evitar }): (number, number)
 		if not hit or hit.Normal.Y < 0.85 then -- ni en pendientes fuertes
 			return false
 		end
-		if not colocar(t, x, z, escala, carpetaArboles, 0.8) then
+		if not colocar(t, x, z, escala, carpetaArboles, 0.5) then
 			return false
 		end
 		meter(arboles, { pos = p, radio = r })
@@ -269,7 +292,7 @@ function FloraBuilder.build(evitar: { Evitar }): (number, number)
 	-- 1) el gran árbol de cada llanura
 	for _, l in Biomas.LLANURAS do
 		local t = porNombre[l.arbol]
-		if t and colocar(t, l.centro.X, l.centro.Z, 1.1, carpetaArboles, 0.8) then
+		if t and colocar(t, l.centro.X, l.centro.Z, 1.1, carpetaArboles, 0.5) then
 			meter(arboles, { pos = V(l.centro.X, 0, l.centro.Z), radio = t.radio * 1.1 })
 			nArboles += 1
 		end

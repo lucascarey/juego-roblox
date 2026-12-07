@@ -109,7 +109,9 @@ elif TIPO == "helecho":
         steps = 10
         pts = spine(base, yaw, pitch, r.uniform(0.9, 1.5), ln, steps)
         bone = new_bone(base, pts[3] - base)
-        stem(pts, 0.3 * S, bone, MEDIO)
+        stem(pts[::2], 0.3 * S, bone, MEDIO)  # raquis en 5 tramos (los folíolos lo tapan casi todo)
+        for _ in range(12 * (steps - len(pts[::2]) + 1)):  # mismo azar que con 10 tramos: misma forma
+            r.uniform(0, 1)
         side = Vector((-math.sin(yaw), math.cos(yaw), 0))
         for i in range(1, steps):
             a, b = pts[i], pts[i + 1]
@@ -117,7 +119,9 @@ elif TIPO == "helecho":
             fl = (0.7 + 2.0 * math.sin(min(t * 1.15, 1) * math.pi)) * S
             for sgn in (-1, 1):
                 d = (side * sgn + (b - a).normalized() * 0.7 + Vector((0, 0, -0.25))).normalized()
-                F.box(bm, a.lerp(b, 0.5) + d * fl * 0.5, d, fl, 0.85 * S, 0.15 * S, CLARO if (i + k) % 3 else MUY_CLARO, 0, r, weights, bone, atlas=PX)
+                # folíolo: lámina de 0,15 studs; los cantos y tapas casi no se ven -> solo las dos caras anchas
+                # (rendimiento 2026-12-07: el helecho pasó de ~4.400 a ~1.500 triángulos)
+                F.box(bm, a.lerp(b, 0.5) + d * fl * 0.5, d, fl, 0.85 * S, 0.15 * S, CLARO if (i + k) % 3 else MUY_CLARO, 0, r, weights, bone, atlas=PX, faces=F.FACES_FLAT)
 
 elif TIPO == "aloe":
     # mata baja: hojas gruesas, rectas y en punta, algunas abiertas hacia afuera
@@ -174,6 +178,7 @@ else:
 
 NOMBRES = {"platanera": "Platanera", "helecho": "Helecho", "aloe": "Aloe", "oreja": "OrejaElefante"}
 name = NOMBRES[TIPO]
+print("CARAS_OCULTAS", F.cull_hidden(bm, weights))
 bm.verts.index_update()
 w_idx = [(v.index, b) for v, b in weights]
 leaves = F.make_object(f"{name}_Hojas", bm, F.pixel_mat(f"{name}Hojas", os.path.join(TEX, f"{TIPO}_hojas.png")), smooth=False)

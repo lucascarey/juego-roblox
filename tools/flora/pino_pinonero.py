@@ -60,7 +60,7 @@ def chain(pts, widths, base_below=0.0, roll=0.0):
         w = widths[i]
         seg = b - a
         target = bark_base if a.z < base_below else bark
-        F.box(target, (a + b) / 2, seg, seg.length + w * 0.5, w, w * 0.92, None, roll + i * 0.12, r, atlas=CORTEZA_PX)
+        F.box(target, (a + b) / 2, seg, seg.length + w * 0.5, w, w * 0.92, None, roll + r.uniform(-0.05, 0.05), r, atlas=CORTEZA_PX)
 
 
 # --- tronco (más oscuro abajo, como el dibujo) ------------------------------------------------
@@ -70,7 +70,7 @@ chain(tp, [w * S for w in (3.6, 3.1, 2.9, 2.75, 2.6, 2.5, 2.4, 2.3, 2.2)], base_
 for k in range(4):
     a = k * math.pi / 2 + 0.4
     d = Vector((math.cos(a), math.sin(a), 0))
-    F.box(bark_base, d * 2.0 * S + Vector((0, 0, 0.7 * S)), d + Vector((0, 0, 0.35)), 3.2 * S, 1.6 * S, 1.4 * S, None, 0, r, atlas=CORTEZA_PX)
+    F.raiz(bark_base, d, 0.4 * S, 4.0 * S, 1.6 * S, 1.19 * S, r, CORTEZA_PX)
 
 # --- ramas en abanico que se bifurcan hasta el borde de la copa --------------------------------
 leaf_anchors = []
@@ -166,6 +166,7 @@ for ring, cnt in ((0.0, 6), (0.3, 12), (0.55, 18), (0.78, 26)):
         c = Vector((math.cos(a) * ring * CANOPY_R, math.sin(a) * ring * CANOPY_R, CANOPY_Z + (2.2 - ring * 1.5) * S))
         leafbox(c, Vector((math.cos(a), math.sin(a), 0)), 8.0, 8.0, 7.0 - ring * 3.5, FOLLAJE[2])
 
+print("CARAS_OCULTAS", F.cull_hidden(bm, weights))
 bm.verts.index_update()
 w_idx = [(v.index, b) for v, b in weights]
 leaves = F.make_object("PinoPinonero_Hojas", bm, F.pixel_mat("PinoHojas", os.path.join(TEX, "pino_hojas.png")), smooth=False)
