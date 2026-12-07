@@ -509,8 +509,9 @@ local function clampHome(b: Brain, p: Vector3): Vector3
 	return p
 end
 
--- Presa para una cazadora: criatura (de jugador o NPC de otro grupo) a la vista. Sola caza lo más chico que
--- ella; en manada (2 o más adultas) se anima con presas de hasta el doble de su tamaño.
+-- Presa para una cazadora: solo la fauna presa (Saltón, Hociquín: atributo Presa) a la vista. Entre especies
+-- no se atacan a menos que las ataquen primero (Lucas 2026-12-06): eso lo manejan los temperamentos con
+-- `attacked`. Sola caza lo más chico que ella; en manada se anima con presas de hasta el doble de su tamaño.
 local function findPrey(b: Brain, range: number, pack: boolean): (Model?, number)
 	local pos = b.root.Position
 	local mySize = sizeOf(b.model)
@@ -529,6 +530,9 @@ local function findPrey(b: Brain, range: number, pack: boolean): (Model?, number
 		end
 		if m:GetAttribute("Species") == mySpecies then
 			return -- no se cazan entre ellas
+		end
+		if not m:GetAttribute("Presa") then
+			return -- otras especies y jugadores: solo si atacan primero
 		end
 		local d = flat(m.PrimaryPart.Position - pos).Magnitude
 		if d < bestD and sizeOf(m) < maxSize then
@@ -981,7 +985,7 @@ local function think(b: Brain)
 		end
 	elseif b.style == "Solitario" and adult then
 		-- Picón: tranquila y sola. Si la atacan pelea hasta que el otro se aleja; muerta de hambre y sin
-		-- carroña cerca, ataca a una criatura más chica (después come el cadáver: Carroña).
+		-- carroña cerca, caza una presa chica (Saltón, Hociquín; después come el cadáver: Carroña).
 		local enemy: Model? = if attacked then threat else nil
 		if not enemy and b.behavior == "Defender" and b.enemy and now - b.since < 10 then
 			local ep = posOf(b.enemy)

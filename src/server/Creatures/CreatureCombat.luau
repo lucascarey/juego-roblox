@@ -163,7 +163,7 @@ function CreatureCombat.resolve(
 			local gap = ((CreatureCombat.closestPoint(t, cf.Position) - cf.Position) * Vector3.new(1, 0, 1)).Magnitude
 			-- Lo que corrió la presa durante la carga del golpe también cuenta (huye a ~20 studs/s: en 0.45 s
 			-- se alejaba 9 studs y el golpe nunca llegaba, Lucas 2026-12-05).
-			local fled = math.min(((t.PrimaryPart.Position - seen) * Vector3.new(1, 0, 1)).Magnitude, 14)
+			local fled = math.min(((t.PrimaryPart.Position - seen) * Vector3.new(1, 0, 1)).Magnitude, 18)
 			hit = gap < bodyLen * 2 + tailLen * (if kind == "Coletazo" then 1 else 0) + 5 + fled
 		end
 		-- Enterrado (Hermitaño): intocable.
@@ -315,7 +315,7 @@ function CreatureCombat.attack(attacker: Model, kind: string, attackerName: stri
 		-- Auto-apuntado (Lucas 2026-12-04: "no les puedo pegar a las ratitas"): la presa más cercana dentro de
 		-- un cono ancho adelante (o atrás en coletazo/coz) queda fijada aunque el golpe no la toque de lleno.
 		local lock: Model? = nil
-		local lockD = bodyLen * 2 + 4 + (if back then tailLen else 0)
+		local lockD = bodyLen * 2.5 + 6 + (if back then tailLen else 0)
 		for _, m in CollectionService:GetTagged("Creature") do
 			if m:GetAttribute("Presa") and m.PrimaryPart and not m:GetAttribute("Muerta") then
 				if CreatureCombat.reaches(cf0, bodyLen * 1.3, tailLen, kind, m) then
