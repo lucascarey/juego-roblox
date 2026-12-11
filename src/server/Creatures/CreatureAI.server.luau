@@ -19,6 +19,16 @@
 --   - Combate: los ataques miden contra el cuerpo del rival (no su centro), se deciden ~8 veces por segundo
 --     mientras pelea y el descanso entre golpes es corto: atacan rápido y aciertan.
 --   - Vida real: vida (Vida/VidaMax), crecimiento, huevos, muerte con ragdoll y cadáver con carne.
+--   - Sentido común entre animales (Lucas 2026-12-11):
+--       Misma especie = parientes: un jugador de su especie no es un extraño (no lo vigilan, no se entierran, no
+--         avisan al grupo). Si uno de su especie le pega, devuelve solo la que recibió el golpe y por poco rato
+--         (riña): no se tira toda la manada encima ni lo persigue. Excepción: si atacan a una cría, el grupo la
+--         defiende como siempre.
+--       Muerta de hambre (y sin carroña cerca) una cazadora se anima con lo que no es presa: una criatura sola
+--         (sin grupo) chica, joven o herida, aunque sea de su especie. Si no, entre especies solo si atacan primero.
+--       Llena no caza (ni presa fácil) y después de llenarse pasa un rato (SIESTA) sin buscar presas.
+--       Una cazadora llena y tranquila asusta menos: las presas la miran desde más cerca antes de alarmarse.
+--       Carroña: si una más grande de otro grupo está comiendo, la más chica espera su turno.
 -- Rendimiento (técnicas investigadas: LOD de simulación, ticks escalonados, réplica mínima):
 --   - Piensa poco: 0.35 s con jugadores cerca, 1.5 s lejos, 3 s muy lejos; peleando 0.12 s. Los turnos están
 --     repartidos al azar para no pensar todas en el mismo cuadro.
@@ -81,6 +91,10 @@ local MAX_PER_SPECIES = 8 -- criaturas IA vivas + huevos por especie (para que n
 local EGG_MINUTES = { 4, 7 } -- cada cuánto pone un huevo una adulta que está bien (a velocidad 1)
 local HATCH_SECONDS = 90
 local CORPSE_SECONDS = 240 -- un cadáver sin comer desaparece después de esto
+local KIN_MEMORY = 4 -- riña con una de su especie: cuántos segundos después del último golpe sigue enojada
+local STARVING = 0.12 -- hambre por debajo de esto: caza lo que no es presa (sola y débil, ver findPrey)
+local SATED = 0.9 -- hambre por encima de esto: no caza nada
+local SIESTA = 60 -- segundos sin cazar después de llenarse
 local function speedX(): number
 	return workspace:GetAttribute("CrecimientoX") :: number? or 1
 end
@@ -91,6 +105,7 @@ end
 export type Brain = {
 	model: Model,
 	root: BasePart,
+	species: string,
 	stats: SpeciesStats.Stats,
 	style: string,
 	age: number,
@@ -116,6 +131,7 @@ export type Brain = {
 	cur: number, -- velocidad actual
 	nextThink: number,
 	threat: Model?,
+	kinFight: boolean, -- la atacó una de su especie (riña, no guerra)
 	enemy: Model?, -- con quién pelea
 	nextAttack: number,
 	spinUntil: number, -- Musgo: se da vuelta para dar el coletazo
@@ -142,6 +158,8 @@ export type Brain = {
 }
 
 local brains: { [Model]: Brain } = {}
+-- Quién está comiendo cada cadáver (para respetar el turno de la más grande).
+local eaters: { [Model]: Brain } = setmetatable({}, { __mode = "kv" }) :: any
 -- Quién mordió a cada criatura la última vez (las NPC atacan con el nombre "IA", que no es un jugador).
 local lastHitBy: { [Model]: Model } = setmetatable({}, { __mode = "k" }) :: any
 local groups: { [string]: Group } = {}
@@ -198,7 +216,8 @@ local function track(inst: Instance)
 	end
 	local model = inst :: Model
 	local root = model.PrimaryPart
-	local stats = SpeciesStats.get(model:GetAttribute("Species") :: string? or "")
+	local species = model:GetAttribute("Species") :: string? or ""
+	local stats = SpeciesStats.get(species)
 	if not root or not stats then
 		return
 	end
@@ -210,6 +229,7 @@ local function track(inst: Instance)
 	local b: Brain = {
 		model = model,
 		root = root,
+		species = species,
 		stats = stats,
 		style = ai.style or "Manso",
 		age = age,
@@ -237,6 +257,7 @@ local function track(inst: Instance)
 		cur = 0,
 		nextThink = now + rng:NextNumber(0, THINK_NEAR), -- repartidas en el tiempo
 		threat = nil,
+		kinFight = false,
 		enemy = nil,
 		nextAttack = 0,
 		spinUntil = 0,
@@ -350,6 +371,11 @@ local function isYoung(b: Brain): boolean
 	return b.age < 0.75
 end
 
+-- De su especie (NPC o jugador convertido en esa criatura).
+local function isKin(b: Brain, m: Model?): boolean
+	return m ~= nil and m:GetAttribute("Species") == b.species
+end
+
 local function sizeOf(m: Model): number
 	local size = m:GetExtentsSize()
 	return math.max(size.X, size.Z)
@@ -388,11 +414,13 @@ local function perceive(b: Brain): (Model?, number)
 		local ch = p.Character
 		local r = ch and ch.PrimaryPart
 		local hum = ch and ch:FindFirstChildOfClass("Humanoid")
+		-- Un jugador de su especie no es un extraño: cuenta para la distancia (LOD) pero no como amenaza.
 		if ch and r and hum and hum.Health > 0 then
 			local d = (r.Position - pos).Magnitude
 			nearest = math.min(nearest, d)
-			local k = if ch:GetAttribute("Agazapado")
-				then 2
+			local k = if ch:GetAttribute("Species") == b.species
+				then math.huge
+				elseif ch:GetAttribute("Agazapado") then 2
 				elseif r.AssemblyLinearVelocity.Magnitude > 16 then 0.75
 				else 1
 			if d * k < bestD then
@@ -403,6 +431,16 @@ local function perceive(b: Brain): (Model?, number)
 	b.lastPlayerDist = nearest
 	local memory = 5 + 9 * b.age
 	local mine = attackerOf(b.model, memory)
+	b.kinFight = false
+	if mine and isKin(b, mine) then
+		-- Riña con una de su especie: se le pasa enseguida.
+		local at = b.model:GetAttribute("AtacadoEn") :: number? or 0
+		if os.clock() - at > KIN_MEMORY then
+			mine = nil
+		else
+			b.kinFight = true
+		end
+	end
 	if mine then
 		return mine, -1
 	end
@@ -414,6 +452,7 @@ local function perceive(b: Brain): (Model?, number)
 				local k = if ob.behavior == "Cazar" and other:GetAttribute("Agazapado") ~= true
 					then 0.6
 					elseif other:GetAttribute("Agazapado") then 1.8
+					elseif ob.hunger > SATED and ob.behavior ~= "Acechar" then 1.6 -- llena y tranquila
 					else 1
 				if d * k < bestD then
 					best, bestD = other, d * k
@@ -429,12 +468,13 @@ local function perceive(b: Brain): (Model?, number)
 			best, bestD = g.alarm, math.min(d, 12)
 		end
 	end
-	-- Si atacaron a uno del grupo, todos lo tratan como si los hubieran atacado a ellos.
+	-- Si atacaron a uno del grupo, todos lo tratan como si los hubieran atacado a ellos. Una riña entre
+	-- parientes es cosa de las dos (salvo que le peguen a una cría: esa la defienden todos).
 	if g and b.ai.social ~= "Solitaria" then
 		for _, m in g.members do
 			if m ~= b then
 				local a = attackerOf(m.model, memory)
-				if a then
+				if a and (isYoung(m) or not isKin(b, a)) then
 					return a, -1
 				end
 			end
@@ -512,11 +552,13 @@ end
 -- Presa para una cazadora: solo la fauna presa (Saltón, Hociquín: atributo Presa) a la vista. Entre especies
 -- no se atacan a menos que las ataquen primero (Lucas 2026-12-06): eso lo manejan los temperamentos con
 -- `attacked`. Sola caza lo más chico que ella; en manada se anima con presas de hasta el doble de su tamaño.
-local function findPrey(b: Brain, range: number, pack: boolean): (Model?, number)
+-- Muerta de hambre (desperate): también lo que no es presa, si está sola (sin grupo) y es chica, joven o está
+-- herida; incluso de su especie (Lucas 2026-12-11: "a menos que tengan mucha hambre").
+local function findPrey(b: Brain, range: number, pack: boolean, desperate: boolean?): (Model?, number)
 	local pos = b.root.Position
 	local mySize = sizeOf(b.model)
 	local maxSize = mySize * (if pack then 2.2 else 0.9)
-	local mySpecies = b.model:GetAttribute("Species")
+	local mySpecies = b.species
 	local best, bestD = nil, range
 	local function consider(m: Model?)
 		if not m or m == b.model or not m.PrimaryPart or m:GetAttribute("Postura") == "Enterrado" then
@@ -528,11 +570,26 @@ local function findPrey(b: Brain, range: number, pack: boolean): (Model?, number
 		if b.group and m:GetAttribute("Grupo") == b.group.id then
 			return
 		end
-		if m:GetAttribute("Species") == mySpecies then
-			return -- no se cazan entre ellas
-		end
 		if not m:GetAttribute("Presa") then
-			return -- otras especies y jugadores: solo si atacan primero
+			-- Otras especies, su especie y jugadores: solo si atacan primero, o muerta de hambre y el otro débil.
+			if not desperate or m:GetAttribute("Grupo") ~= nil then
+				return
+			end
+			local hp = m:GetAttribute("Vida") :: number?
+			local maxHp = m:GetAttribute("VidaMax") :: number?
+			local hum = m:FindFirstChildOfClass("Humanoid")
+			if hum then
+				hp, maxHp = hum.Health, hum.MaxHealth
+			end
+			local weak = (m:GetAttribute("Age") :: number? or 1) < 0.75
+				or (hp ~= nil and maxHp ~= nil and hp < maxHp * 0.5)
+				or sizeOf(m) < mySize * 0.7
+			if not weak then
+				return
+			end
+		end
+		if m:GetAttribute("Species") == mySpecies and not desperate then
+			return -- no se cazan entre ellas
 		end
 		local d = flat(m.PrimaryPart.Position - pos).Magnitude
 		if d < bestD and sizeOf(m) < maxSize then
@@ -897,6 +954,24 @@ local function think(b: Brain)
 		end
 	end
 
+	-- Riña con una de su especie: devuelve los golpes un rato y se calma; no avisa al grupo ni lo persigue lejos.
+	-- Las crías y las heridas se apartan. Las que se entierran (Hermitaño) se entierran como siempre.
+	if attacked and b.kinFight and threat and not b.stats.burrow then
+		if adult and not hurt(b, 0.3) then
+			if b.behavior ~= "Defender" or b.enemy ~= threat then
+				startBehavior(b, "Defender")
+			end
+			b.enemy = threat
+			brawl(b, threat)
+		else
+			startBehavior(b, "Huir")
+			local away = flat(pos - (posOf(threat) :: Vector3))
+			b.target = clampHome(b, pos + (if away.Magnitude > 0.1 then away.Unit else Vector3.xAxis) * 15)
+			b.speed = sprint
+		end
+		return
+	end
+
 	-- La que vigila (o una adulta que vio a una cazadora) avisa al grupo.
 	if g and threat and threatNear and adult and (b.behavior == "Vigilar" or brains[threat] ~= nil or attacked) then
 		g.alarm, g.alarmUntil = threat, now + 8
@@ -987,7 +1062,7 @@ local function think(b: Brain)
 		-- Picón: tranquila y sola. Si la atacan pelea hasta que el otro se aleja; muerta de hambre y sin
 		-- carroña cerca, caza una presa chica (Saltón, Hociquín; después come el cadáver: Carroña).
 		local enemy: Model? = if attacked then threat else nil
-		if not enemy and b.behavior == "Defender" and b.enemy and now - b.since < 10 then
+		if not enemy and b.behavior == "Defender" and b.enemy and now - b.since < 10 and not isKin(b, b.enemy) then
 			local ep = posOf(b.enemy)
 			if ep and CreatureCombat.alive(b.enemy) and flat(ep - pos).Magnitude < perception * 1.5 then
 				enemy = b.enemy
@@ -1105,6 +1180,18 @@ local function think(b: Brain)
 				and b.corpse.Parent
 			then b.corpse
 			else CreatureCombat.nearestCorpse(pos, perception * 2.5)
+		-- Turno en la carroña: si una más grande de otro grupo está comiendo ahí, espera (no se mete).
+		local eater = corpse and eaters[corpse]
+		if
+			eater
+			and eater ~= b
+			and brains[eater.model] == eater
+			and eater.corpse == corpse
+			and not isSameGroup(b, eater)
+			and eater.bodyLen > b.bodyLen * 1.2
+		then
+			corpse = nil
+		end
 		if corpse then
 			score.Carrona = 0.35 + (1 - b.hunger) -- carne gratis: más tentadora que cazar
 		end
@@ -1140,9 +1227,18 @@ local function think(b: Brain)
 			end
 		end
 		local ambushing = b.behavior == "Acechar"
-		local prey, preyD = findPrey(b, perception * (if ambushing then 1.4 else 1.1), pack >= 2)
+		local range = perception * (if ambushing then 1.4 else 1.1)
+		local prey, preyD = nil, math.huge
+		-- Llena o de siesta después de comer no busca nada (ni presa fácil).
+		local siesta = now - b.fullAt < SIESTA and b.fullAt > 0
+		if b.hunger < SATED and not siesta then
+			prey, preyD = findPrey(b, range, pack >= 2)
+			if not prey and b.hunger < STARVING and not CreatureCombat.nearestCorpse(pos, perception * 2.5) then
+				prey, preyD = findPrey(b, range, pack >= 2, true)
+			end
+		end
 		local easy = prey ~= nil and sizeOf(prey) < sizeOf(b.model) * 0.6 and preyD < perception * 0.6
-		if prey and (b.hunger < 0.75 or easy or (night and b.hunger < 0.95)) then
+		if prey and (b.hunger < 0.75 or easy or night) then
 			startHunt(b, prey, if preyD < 14 then "Ataque" else "Acecho")
 			startBehavior(b, "Cazar")
 			huntStep(b, huntOf(b) :: Hunt)
@@ -1291,6 +1387,7 @@ local function think(b: Brain)
 			b.target = nil
 			b.speed = 0
 			b.face = flat(q - pos)
+			eaters[corpse] = b
 			if b.model:GetAttribute("Accion") ~= "Comer" then
 				b.model:SetAttribute("Accion", "Comer")
 				b.model:SetAttribute("AccionId", (b.model:GetAttribute("AccionId") :: number? or 0) + 1)
