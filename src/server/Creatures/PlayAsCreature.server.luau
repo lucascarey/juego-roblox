@@ -143,12 +143,10 @@ input.OnServerEvent:Connect(function(player: Player, kind: unknown, value: unkno
 			busyUntil[player] = os.clock() + 1
 		end
 	elseif (kind == "Beber" or kind == "Comer") and typeof(value) == "boolean" then
-		-- Mantener E come o bebe de a un cartel (Growth.server suma y corta cuando se llena). Lleno, hay que
-		-- soltar E (EsperaSoltar) antes de volver a empezar (Lucas 2026-12-04).
+		-- Mantener E come o bebe mientras se mantenga (Growth.server suma; Lucas 2026-12-10: sin soltar).
 		--   Beber: con las patas casi en el agua (Interact.water).
 		--   Comer: herbívoras pastan en cualquier lado; carnívoras y omnívoras solo de un cadáver al alcance.
 		if not value then
-			model:SetAttribute("EsperaSoltar", nil)
 			if model:GetAttribute("Accion") == kind then
 				model:SetAttribute("Accion", nil)
 			end
@@ -161,12 +159,7 @@ input.OnServerEvent:Connect(function(player: Player, kind: unknown, value: unkno
 					then Interact.water(model, 1.6) ~= nil
 					else not SpeciesStats.eatsMeat(stats) or Interact.corpse(model, 1.6) ~= nil
 			)
-		if
-			can
-			and not model:GetAttribute("EsperaSoltar")
-			and not model:GetAttribute("Postura")
-			and os.clock() >= (busyUntil[player] or 0)
-		then
+		if can and not model:GetAttribute("Postura") and os.clock() >= (busyUntil[player] or 0) then
 			model:SetAttribute("Accion", kind)
 			model:SetAttribute("AccionId", (model:GetAttribute("AccionId") :: number? or 0) + 1)
 		end

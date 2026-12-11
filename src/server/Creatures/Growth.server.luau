@@ -40,8 +40,6 @@ local function regrow(model: Model, age: number)
 end
 
 local lastPos: { [Model]: Vector3 } = setmetatable({}, { __mode = "k" }) :: any
-local biteTime: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any -- segundos del cartel actual
-local biteId: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
 
 -- Rendimiento: 4 veces por segundo y no cada cuadro. Cada atributo que cambia (Hambre, Sed, Crecimiento,
 -- Age) viaja a todos los clientes: a 60 por segundo eran cientos de mensajes por jugador.
@@ -84,41 +82,29 @@ RunService.Heartbeat:Connect(function(frameDt)
 			* Growth.spendFactor(model:GetAttribute("Postura") :: string?)
 		food -= dt * spend / (Growth.HUNGER_MINUTES * 60)
 		water -= dt * spend / (Growth.THIRST_MINUTES * 60)
-		-- Comer y beber van de a un cartel por vez (Lucas 2026-12-04): se mantiene E, el cartel se llena en
-		-- BITE_SECONDS y ahí para; hay que soltar E (EsperaSoltar) y volver a mantenerla.
+		-- Comer y beber (Lucas 2026-12-10): sigue mientras se mantenga E, sin tener que soltar. Despacio:
+		-- Growth.*_PER_SECOND.
 		local action = model:GetAttribute("Accion")
 		if action == "Comer" or action == "Beber" then
-			-- Cada vez que vuelve a apretar E es un cartel nuevo (AccionId cambia).
-			local id = model:GetAttribute("AccionId") :: number? or 0
-			if biteId[model] ~= id then
-				biteId[model], biteTime[model] = id, 0
-			end
-			local t0 = biteTime[model] or 0
-			local t1 = math.min(Growth.BITE_SECONDS, t0 + dt)
-			local share = (t1 - t0) / Growth.BITE_SECONDS
-			biteTime[model] = t1
 			local ok = true
 			if action == "Comer" and SpeciesStats.eatsMeat(stats) then
 				-- Carnívoras y omnívoras comen de un cadáver: le sacan carne (cada unidad llena el doble de la barra).
 				local corpse = Interact.corpse(model, 1.6)
 				if corpse then
-					food += CreatureCombat.eatCorpse(corpse, share * Growth.MEAT_PER_BITE / 2) * 2
+					food += CreatureCombat.eatCorpse(corpse, dt * Growth.MEAT_PER_SECOND / 2) * 2
 				else
 					ok = false
 				end
 			elseif action == "Comer" then
-				food += share * Growth.GRAZE_PER_BITE
+				food += dt * Growth.GRAZE_PER_SECOND
 			elseif Interact.water(model, 1.6) then
-				water += share * Growth.DRINK_PER_SIP
+				water += dt * Growth.DRINK_PER_SECOND
 			else
 				ok = false
 			end
-			if not ok or t1 >= Growth.BITE_SECONDS then
+			if not ok then
 				model:SetAttribute("Accion", nil)
-				model:SetAttribute("EsperaSoltar", true)
 			end
-		else
-			biteTime[model] = nil
 		end
 		food, water = math.clamp(food, 0, 1), math.clamp(water, 0, 1)
 		-- Sin comida o sin agua la vida baja despacio (Lucas 2026-12-04): ~5 min por cada barra vacía, las dos

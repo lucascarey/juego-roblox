@@ -118,6 +118,10 @@ local function step(s: Spring, target: number, freq: number, damp: number, dt: n
 	end
 end
 
+-- Picón parada (brazos, Lucas 2026-12-10): cuánto se abre el codo y cuánto vuelve el antebrazo (x ARM_ROLL).
+local ARM_ROLL = 0.6
+local FOREARM_BACK = 1.15
+
 local function smooth(k: number): number
 	return k * k * (3 - 2 * k)
 end
@@ -816,10 +820,12 @@ function CreatureAnimator:_locomotion(dt: number)
 			-- dedos caídos hacia adelante, y un vaivén lento con la respiración.
 			local sway = if self.uprightSp then math.sin(self.t * 1.3 + (if leg.left then 0 else 0.7)) * 0.04 else 0
 			hipA = lerp(hipA, if self.uprightSp then -0.95 + sway else 0.9, rk)
-			kneeA = lerp(kneeA, if self.uprightSp then 1.1 + sway else -1.6, rk)
+			-- Lucas 2026-12-10 (dibujo en verde): los antebrazos ya no cruzan por delante de la panza; cuelgan a los
+			-- costados con las manos al lado de la cadera, por fuera del cuerpo.
+			kneeA = lerp(kneeA, if self.uprightSp then 0.55 + sway else -1.6, rk)
 			if self.uprightSp then
-				-- Codos bien abiertos y antebrazos que vuelven hacia adentro (dibujo de Lucas 2026-12-04, de frente).
-				armRoll = 0.45 * rk * (if leg.left then 1 else -1)
+				-- Codos abiertos hacia afuera (ARM_ROLL) y el antebrazo vuelve apenas: queda casi vertical.
+				armRoll = ARM_ROLL * rk * (if leg.left then 1 else -1)
 			end
 		end
 		-- Coz (patada de caballo): las traseras se recogen y patean hacia atrás. Corriendo, las delanteras siguen
@@ -1021,7 +1027,7 @@ function CreatureAnimator:_locomotion(dt: number)
 		end
 		leg.upper.Transform = hipT
 		if leg.lower then
-			leg.lower.Transform = CFrame.Angles(kneeA, 0, -2.1 * armRoll)
+			leg.lower.Transform = CFrame.Angles(kneeA, 0, -FOREARM_BACK * armRoll)
 			-- Metatarso paralelo al muslo (deshace el giro de la rodilla). En el vuelo el tobillo se cierra
 			-- (el talón sube y el pie se recoge) y los dedos cuelgan: así se ven las tres articulaciones.
 			local metaA = 0

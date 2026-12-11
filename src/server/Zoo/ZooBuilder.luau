@@ -283,11 +283,12 @@ local function digZone(parent: Instance, pen: Pen)
 		Color3.fromRGB(128, 96, 64),
 		Color3.fromRGB(84, 60, 40),
 	}
-	local R = 2.6
+	-- Lucas 2026-12-10: un poco más ancho (antes R 2.6 y 40 cubitos), igual de alto.
+	local R = 3.6
 	local ground = groundAt(c.X, c.Z)
-	for i = 1, 40 do
+	for i = 1, 64 do
 		-- Capas: cada capa más chica y más arriba, como un montón de tierra volcada.
-		local layer = (i - 1) // 12
+		local layer = (i - 1) // 20
 		local rr = R * (1 - 0.3 * layer)
 		local a = rng:NextNumber(0, 2 * math.pi)
 		local r = rr * math.sqrt(rng:NextNumber())

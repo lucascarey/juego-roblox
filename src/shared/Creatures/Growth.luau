@@ -8,12 +8,11 @@ Growth.ADULT_MINUTES = 45 -- de cría a adulta a velocidad 1 (comida cerca del 6
 Growth.STEP = 0.02 -- cada cuánto de edad se rearma el cuerpo (más chico = más continuo, más trabajo)
 Growth.HUNGER_MINUTES = 10 -- de lleno a vacío caminando (corriendo, el doble de rápido)
 Growth.THIRST_MINUTES = 8
--- Comer y beber (Lucas 2026-12-04: subían demasiado rápido). Se mantiene E y el cartel se llena en BITE_SECONDS;
--- lleno, hay que soltar y volver a mantener. Cada cartel lleno suma esto a la barra (0..1):
-Growth.BITE_SECONDS = 3
-Growth.MEAT_PER_BITE = 0.1 -- carne de un cadáver: ~10 carteles de vacía a llena
-Growth.GRAZE_PER_BITE = 0.07 -- herbívoras pastando
-Growth.DRINK_PER_SIP = 0.08 -- agua
+-- Comer y beber (Lucas 2026-12-04: subían demasiado rápido; 2026-12-10: sin soltar E). Mientras se mantiene E
+-- suma esto por segundo a la barra (0..1): de vacía a llena ~30 s de carne, ~43 s pastando, ~37 s de agua.
+Growth.MEAT_PER_SECOND = 0.1 / 3
+Growth.GRAZE_PER_SECOND = 0.07 / 3
+Growth.DRINK_PER_SECOND = 0.08 / 3
 -- Descansando o durmiendo, la comida y el agua bajan más lento (Lucas 2026-12-04).
 Growth.SPEND_REST = 0.5
 Growth.SPEND_SLEEP = 0.3
