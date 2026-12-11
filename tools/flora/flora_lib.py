@@ -258,6 +258,10 @@ def box(bm, center, axis, length, width, depth, tile, roll=0.0, rng=None, weight
         quad = [(ox, oy + ph), (ox + pw, oy + ph), (ox + pw, oy), (ox, oy)]
         for lp, (px, py) in zip(f.loops, quad):
             lp[uv].uv = (px / W, 1 - py / H)
+        # el orden de arriba deja la normal hacia ADENTRO de la caja: en Blender no se nota (dibuja las dos
+        # caras), pero Roblox oculta la cara de atrás y se veía el interior de cada caja ("volúmenes raros",
+        # el pasto a través del tronco). normal_flip invierte el giro y cada vértice conserva su UV.
+        f.normal_flip()
 
 
 def raiz(bm, d, r_in, length, width, height, rng, atlas):
@@ -282,7 +286,7 @@ def _inside(p, b, eps):
 def cull_hidden(bm, weights=None, eps=0.004):
     """Saca las caras que quedan enteras dentro de otra caja de la misma malla (no se ven nunca).
 
-    Una cara se borra solo si una grilla de 5x5 puntos sobre ella (hasta el 97% del borde) queda toda
+    Una cara se borra solo si una grilla de 5x5 puntos sobre ella (hasta el 99,5% del borde) queda toda
     dentro de otras cajas (puede ser la unión de varias), o si su centro y sus esquinas (un poco hacia
     adentro) están dentro de una misma caja (las tapas de los tramos que siguen en otra caja). Después borra los vértices sueltos y los saca de 'weights'.
     Devuelve cuántas caras borró.
@@ -306,7 +310,7 @@ def cull_hidden(bm, weights=None, eps=0.004):
         return False
 
     dead = []
-    n = 5  # muestras por lado de cada cara (cubren hasta el 97% del borde)
+    n = 7  # muestras por lado de cada cara (cubren hasta el 99,5% del borde)
     for f in bm.faces:
         if len(f.verts) != 4:
             continue
@@ -314,9 +318,9 @@ def cull_hidden(bm, weights=None, eps=0.004):
         cen = (a + b + c + d) / 4
         ok = True
         for i in range(n):
-            u = 0.03 + 0.94 * i / (n - 1)
+            u = 0.005 + 0.99 * i / (n - 1)
             for j in range(n):
-                w = 0.03 + 0.94 * j / (n - 1)
+                w = 0.005 + 0.99 * j / (n - 1)
                 p = (a.lerp(b, u)).lerp(d.lerp(c, u), w)
                 if not covered(p):
                     ok = False
@@ -327,7 +331,8 @@ def cull_hidden(bm, weights=None, eps=0.004):
             dead.append(f)
             continue
         # o entera dentro de una sola caja (centro y esquinas un poco hacia adentro): tapas de tramos
-        pts = [cen] + [cen.lerp(v.co, 0.85) for v in f.verts]
+        # esquinas casi en el borde: con 85% se borraban caras de losas que asoman un poco (se veía a través)
+        pts = [cen] + [cen.lerp(v.co, 0.995) for v in f.verts]
         for i in grid.get((int(cen.x // cell), int(cen.y // cell), int(cen.z // cell)), ()):
             if all(_inside(p, boxes[i], eps) for p in pts):
                 dead.append(f)
